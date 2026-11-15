@@ -1,0 +1,1841 @@
+<!doctype html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>m4-hakkverksted-3d</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap">
+<style>
+/* Layout: machine on the left; notch rings and their live result side by side on the right. */
+:root {
+  padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px);
+  --bg: #F6F7F9; --surface: #FFFFFF; --fg: #1D2938; --muted: #657184; --border: #E2E6EC;
+  --key: #EFF1F5; --accent: #2858D6; --accent-bg: #EDF2FF; --on-accent: #FFFFFF; --focus: #94B5FF;
+  --good: #227559; --good-bg: #E6F4EE; --warn: #7F5300; --warn-bg: #FFF3D6;
+  --bad: #B3362B; --bad-bg: #FDECEA; --lamp: #F2A900; --lamp-fg: #2A1C00;
+  --font-body: "Inter", "Segoe UI", system-ui, sans-serif;
+  --font-letter: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #12161D; --surface: #1A2029; --fg: #E6EAF0; --muted: #9AA6B6; --border: #2D3541;
+    --key: #252D38; --accent: #7EA2FF; --accent-bg: #1F2C4A; --on-accent: #0F1830; --focus: #94B5FF;
+    --good: #6BCBA5; --good-bg: #16332A; --warn: #E6B95C; --warn-bg: #3A2D12;
+    --bad: #F09A90; --bad-bg: #3D1F1C; --lamp: #FFC83D; --lamp-fg: #2A1C00;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #12161D; --surface: #1A2029; --fg: #E6EAF0; --muted: #9AA6B6; --border: #2D3541;
+  --key: #252D38; --accent: #7EA2FF; --accent-bg: #1F2C4A; --on-accent: #0F1830; --focus: #94B5FF;
+  --good: #6BCBA5; --good-bg: #16332A; --warn: #E6B95C; --warn-bg: #3A2D12;
+  --bad: #F09A90; --bad-bg: #3D1F1C; --lamp: #FFC83D; --lamp-fg: #2A1C00;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font: 14px/1.5 var(--font-body); }
+.page {
+  max-width: 1280px; margin: 0 auto; display: grid; gap: 16px; padding-block: 20px 40px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+header { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: end; justify-content: space-between; }
+header > div { min-width: 0; flex: 1 1 340px; }
+h1 { font-size: 24px; font-weight: 700; margin: 0; text-wrap: balance; }
+h2 { font-size: 15px; font-weight: 600; margin: 0; }
+h3 { font-size: 13px; font-weight: 600; margin: 0; color: var(--accent); }
+p { margin: 0; }
+.lede { color: var(--muted); max-width: 65ch; }
+.small { font-size: 12.5px; color: var(--muted); }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.work { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+.column { display: grid; gap: 16px; min-width: 0; }
+@media (min-width: 1020px) { .work { grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr); } }
+.panel {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+  padding: 16px; display: grid; gap: 14px; min-width: 0;
+}
+.panel-head { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; justify-content: space-between; }
+button, select, input, textarea { font: inherit; color: inherit; }
+button {
+  background: var(--key); border: 1px solid var(--border); border-radius: 8px;
+  padding: 7px 12px; min-height: 38px; cursor: pointer;
+}
+button:hover { border-color: var(--accent); }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+button.active { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+select, input[type="text"], textarea {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  padding: 7px 9px; min-height: 38px; width: 100%; min-width: 0;
+}
+textarea { resize: vertical; min-height: 76px; font-family: var(--font-letter); font-size: 13px; }
+input.letters { font-family: var(--font-letter); letter-spacing: .08em; text-transform: uppercase; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+label, .label { display: grid; gap: 4px; font-size: 12.5px; font-weight: 500; color: var(--muted); min-width: 0; }
+.error { color: var(--bad); font-size: 12.5px; }
+.rotors { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.rotor { display: grid; gap: 6px; justify-items: stretch; text-align: center; min-width: 0; }
+.rotor-name { font-size: 12.5px; font-weight: 600; }
+.window {
+  font: 600 30px/1 var(--font-letter); background: var(--key); border: 1px solid var(--border);
+  border-radius: 8px; padding: 10px 0;
+}
+.stepper { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.stepper button { padding: 4px 0; }
+.start-line { font-size: 12px; color: var(--muted); }
+.start-line b { font-family: var(--font-letter); color: var(--fg); }
+.pair { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); }
+.board { display: grid; gap: 6px; justify-items: center; }
+.board-row { display: flex; gap: 5px; justify-content: center; width: 100%; }
+.board-row.lamps { gap: 6px; }
+.lamp {
+  flex: 1 1 0; min-width: 0; aspect-ratio: 1; max-width: 34px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--key); color: var(--muted); font: 600 12.5px var(--font-letter); border: 1px solid var(--border);
+}
+.lamp.lit { background: var(--lamp); color: var(--lamp-fg); border-color: var(--lamp); box-shadow: 0 0 12px var(--lamp); }
+.key {
+  flex: 0 1 42px; min-width: 0; max-width: 42px; min-height: 44px; padding: 0;
+  font: 600 14px var(--font-letter);
+}
+.key.pressed { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); }
+.tape {
+  font: 500 14px/1.75 var(--font-letter); background: var(--key); border-radius: 8px; padding: 10px 12px;
+  word-spacing: .35em; overflow-wrap: anywhere; min-height: 76px; max-height: 190px; overflow-y: auto;
+}
+.tape .diff { background: var(--accent-bg); color: var(--accent); border-radius: 3px; }
+.rings { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 244px), 1fr)); }
+.ring-editor { display: grid; gap: 8px; min-width: 0; }
+.ring-editor svg { width: 100%; max-width: 300px; height: auto; justify-self: center; display: block; }
+.ring-rim { fill: none; stroke: var(--muted); stroke-width: 14; }
+.ring-cut { fill: var(--surface); opacity: 0; }
+.ring-letter circle { fill: transparent; stroke: transparent; stroke-width: 2; }
+.ring-letter text { fill: var(--fg); font: 600 13px var(--font-letter); text-anchor: middle; }
+.ring-letter { cursor: pointer; outline: none; }
+.ring-letter:hover circle { stroke: var(--accent); }
+.ring-letter:focus-visible circle { stroke: var(--focus); stroke-width: 3; }
+.ring-letter.on circle { fill: var(--accent); }
+.ring-letter.on text { fill: var(--on-accent); }
+.ring-letter.on .ring-cut { opacity: 1; }
+.ring-spin { transform-origin: 150px 150px; transition: transform .18s ease-out; }
+.pawl { fill: var(--accent); }
+.ring-center { text-anchor: middle; fill: var(--fg); }
+.ring-center.big { font: 600 40px var(--font-letter); }
+.ring-center.note { font: 500 12.5px var(--font-body); fill: var(--muted); }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.chips button { min-height: 34px; padding: 3px 9px; font-size: 12.5px; }
+.verdict { display: grid; gap: 6px; }
+.pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.pill { font-size: 12.5px; font-weight: 600; padding: 3px 10px; border-radius: 999px; }
+.pill.good { background: var(--good-bg); color: var(--good); }
+.pill.warn { background: var(--warn-bg); color: var(--warn); }
+.pill.bad { background: var(--bad-bg); color: var(--bad); }
+.pill.plain { background: var(--key); color: var(--muted); }
+details { font-size: 13px; }
+summary { cursor: pointer; color: var(--accent); font-weight: 500; }
+details p { margin-top: 6px; max-width: 65ch; }
+.table-wrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+th, td { padding: 7px 10px 7px 0; border-bottom: 1px solid var(--border); text-align: right; white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+th { font-size: 12.5px; font-weight: 500; color: var(--muted); white-space: normal; vertical-align: bottom; }
+tr:last-child td { border-bottom: 0; }
+td.mono { font-family: var(--font-letter); }
+tr.current td { background: var(--accent-bg); }
+.table-wrap td button { min-height: 32px; padding: 2px 10px; }
+.timeline { display: grid; gap: 8px; }
+.track-row { display: grid; gap: 3px; }
+.track { display: grid; grid-template-columns: repeat(52, minmax(0, 1fr)); gap: 1px; height: 20px; }
+.cell { background: var(--key); }
+.cell.move { background: var(--accent); }
+.cell.double { background: var(--lamp); }
+.axis { position: relative; height: 16px; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.axis span { position: absolute; transform: translateX(-50%); }
+.axis span:last-child { transform: translateX(-100%); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12.5px; color: var(--muted); }
+.legend i { display: inline-block; width: 10px; height: 10px; margin-right: 5px; }
+.scene-layout { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 1020px) { .scene-layout { grid-template-columns: minmax(0, 1fr) 248px; } }
+.scene-view { position: relative; min-width: 0; background: var(--key); border-radius: 8px; overflow: hidden; }
+#scene { display: block; width: 100%; height: clamp(320px, 56vh, 560px); cursor: grab; touch-action: pan-y; }
+#scene:active { cursor: grabbing; }
+.scene-fallback { padding: 40px 16px; text-align: center; color: var(--muted); }
+.scene-controls { display: grid; gap: 12px; align-content: start; min-width: 0; }
+.control-group { display: grid; gap: 6px; }
+.control-row { display: flex; flex-wrap: wrap; gap: 4px; }
+.control-row button { flex: 1 1 auto; }
+.check { display: flex; align-items: center; gap: 8px; color: var(--fg); font-size: 13px; }
+.check input { width: 18px; height: 18px; margin: 0; }
+.pawl-states { display: grid; gap: 4px; font-size: 13px; }
+.pawl-states div { display: flex; justify-content: space-between; gap: 8px; }
+@media (pointer: coarse) { button { min-height: 44px; } .chips button { min-height: 44px; padding-inline: 12px; } .stepper button { min-height: 44px; } }
+@media (prefers-reduced-motion: reduce) { .ring-spin { transition: none; } }
+</style>
+<style>[hidden] { display: none !important; } body { margin: 0; } img { max-width: 100%; }</style>
+</head>
+<body>
+
+<div class="page">
+  <header>
+    <div>
+      <h1>M4 Hakkverksted 3D</h1>
+      <p class="lede">En virtuell Enigma M4 der du kan sette egne overføringshakk. Alt regnes om med en gang du endrer noe.</p>
+    </div>
+    <div class="actions" style="flex:0 1 auto">
+      <button id="load-u264" type="button">Last inn ekte U-264-melding</button>
+      <button id="reset" type="button">Tilbakestill</button>
+    </div>
+  </header>
+
+  <section class="panel" aria-labelledby="scene-title">
+    <div class="panel-head">
+      <h2 id="scene-title">3D-maskin</h2>
+      <span class="small" id="scene-status" role="status"></span>
+    </div>
+    <div class="scene-layout">
+      <div class="scene-view">
+        <canvas id="scene" aria-label="Tredimensjonal modell av maskinen. Styres med knappene ved siden av, tastaturet og hakkringene."></canvas>
+        <p class="scene-fallback" id="scene-fallback" hidden>3D-visningen krever WebGL, som ikke er tilgjengelig her. Resten av siden virker som vanlig.</p>
+      </div>
+      <div class="scene-controls">
+        <div class="control-group">
+          <span class="label">Vis</span>
+          <div class="control-row">
+            <button type="button" data-view="machine">Hele</button>
+            <button type="button" data-view="rotors">Rotorer</button>
+            <button type="button" data-view="pawls">Paler</button>
+          </div>
+          <div class="control-row">
+            <button type="button" id="zoom-out" aria-label="Zoom ut">−</button>
+            <button type="button" id="zoom-in" aria-label="Zoom inn">+</button>
+          </div>
+        </div>
+        <div class="control-group">
+          <span class="label">Avspilling</span>
+          <div class="control-row">
+            <button type="button" class="primary" id="play">Spill av teksten</button>
+            <button type="button" id="stop" disabled>Stopp</button>
+          </div>
+          <label for="speed">Fart
+            <select id="speed">
+              <option value="1400">Sakte</option>
+              <option value="650" selected>Normal</option>
+              <option value="220">Rask</option>
+            </select>
+          </label>
+        </div>
+        <div class="control-group">
+          <label class="check"><input type="checkbox" id="show-case" checked>Vis kasse</label>
+          <label class="check"><input type="checkbox" id="show-plates" checked>Vis dekkplater</label>
+        </div>
+        <div class="control-group">
+          <span class="label">Paler nå</span>
+          <div class="pawl-states" id="pawl-states"></div>
+        </div>
+      </div>
+    </div>
+    <p class="small">Dra for å snu modellen. Klikk en tast for å skrive, eller klikk et spor på høyre rotor eller midtrotoren for å sette eller fjerne en shim. Grønne spiraler er fjærer. Modellen følger CAD-filene, og et fullt tastetrykk med retur er simulert. Alle mål er foreløpige, fjærkreftene er antatt og ledninger er ikke tegnet, så en fysisk prototype må avgjøre om den virker.</p>
+  </section>
+
+  <main class="work">
+    <div class="column">
+      <section class="panel" aria-labelledby="machine-title">
+        <div class="panel-head">
+          <h2 id="machine-title">Maskin</h2>
+          <span class="small">Vinduet viser stillingen etter siste bokstav</span>
+        </div>
+        <div class="rotors" id="rotors"></div>
+        <div class="pair">
+          <label for="reflector">Reflektor
+            <select id="reflector">
+              <option value="B">B tynn</option>
+              <option value="C">C tynn</option>
+            </select>
+          </label>
+          <label for="plugs">Plugbrett (par med mellomrom)
+            <input id="plugs" class="letters" type="text" autocomplete="off" spellcheck="false">
+          </label>
+        </div>
+        <p id="plugs-error" class="error" role="alert" hidden></p>
+
+        <div class="board" aria-label="Lampebord" id="lamps"></div>
+        <div class="board" aria-label="Tastatur" id="keys"></div>
+        <div class="actions" style="justify-content:center">
+          <button id="backspace" type="button">Slett siste</button>
+          <button id="clear" type="button">Tøm tekst</button>
+        </div>
+        <p class="small" style="text-align:center">Du kan også skrive rett på tastaturet ditt.</p>
+      </section>
+
+      <section class="panel" aria-labelledby="text-title">
+        <h2 id="text-title">Tekst</h2>
+        <label for="text">Inndata (eksempeltekst, Æ Ø Å blir AE OE AA)
+          <textarea id="text" spellcheck="false" autocomplete="off"></textarea>
+        </label>
+        <div class="label">
+          <span>Utdata</span>
+          <div class="tape" id="output"></div>
+        </div>
+        <p class="small" id="diff-summary"></p>
+        <div class="actions">
+          <button id="copy" type="button">Kopier utdata</button>
+          <button id="swap" type="button">Bruk utdata som inndata</button>
+          <span class="small" id="copy-status" role="status" style="align-self:center"></span>
+        </div>
+      </section>
+    </div>
+
+    <div class="column">
+      <section class="panel" aria-labelledby="notch-title">
+        <div class="panel-head">
+          <h2 id="notch-title">Hakk</h2>
+          <span class="small">Klikk en bokstav for å sette eller fjerne et hakk</span>
+        </div>
+        <div class="rings" id="rings"></div>
+        <p class="small">Et hakk virker når bokstaven står i vinduet. Ringen er forenklet tegnet med palen ved vinduet; på en ekte rotor sitter selve hakket 8 bokstaver lenger frem. Venstre rotor har ingen pal å drive, og den greske rotoren står stille, så bare disse to ringene påvirker gangen.</p>
+      </section>
+
+      <section class="panel" aria-labelledby="result-title">
+        <h2 id="result-title">Resultat</h2>
+        <div class="verdict" role="status">
+          <div class="pills" id="pills"></div>
+          <p id="verdict-text"></p>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Mål</th><th>Dette oppsettet</th><th>Originalhakk</th></tr></thead>
+            <tbody id="stats"></tbody>
+          </table>
+        </div>
+        <details>
+          <summary>Hvorfor blir syklusen slik?</summary>
+          <p id="why"></p>
+        </details>
+        <p class="small">Simuleringen regner på rotorlogikken. Den viser ikke om palen faktisk klarer tette hakk i metall, så det må prøves på en fysisk prototype.</p>
+      </section>
+    </div>
+  </main>
+
+  <section class="panel" aria-labelledby="timeline-title">
+    <div class="panel-head">
+      <h2 id="timeline-title">Rotorgang de neste 52 trykkene</h2>
+      <span class="small">To omdreininger av høyre rotor, fra stillingen i vinduet nå</span>
+    </div>
+    <div class="timeline" id="timeline"></div>
+    <div class="legend">
+      <span><i style="background:var(--accent)"></i>Bevegelse</span>
+      <span><i style="background:var(--lamp)"></i>Dobbeltsteg</span>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="presets-title">
+    <h2 id="presets-title">Ferdige mønstre</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Oppsett</th><th>Høyre</th><th>Midt</th><th>Syklus</th><th>Trykk per midtbevegelse</th><th>Dobbeltsteg per 1000</th><th>Minste avstand</th><th><span hidden>Handling</span></th></tr></thead>
+        <tbody id="presets"></tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script id="engine">
+var M4Engine = (function () {
+  const nums = (s) => Array.from(s, (c) => c.charCodeAt(0) - 65);
+  const letter = (n) => String.fromCharCode(65 + n);
+  const mod26 = (n) => ((n % 26) + 26) % 26;
+  const invert = (w) => { const out = new Array(26); w.forEach((v, i) => { out[v] = i; }); return out; };
+
+  const ROTORS = {
+    I: { wiring: "EKMFLGDQVZNTOWYHXUSPAIBRCJ", notches: "Q" },
+    II: { wiring: "AJDKSIRUXBLHWTMCQGZNPYFVOE", notches: "E" },
+    III: { wiring: "BDFHJLCPRTXVZNYEIWGAKMUSQO", notches: "V" },
+    IV: { wiring: "ESOVPZJAYQUIRHXLNFTGKDCMWB", notches: "J" },
+    V: { wiring: "VZBRGITYUPSDNHLXAWMJQOFECK", notches: "Z" },
+    VI: { wiring: "JPGVOUMFYQBENHZRDKASXLICTW", notches: "MZ" },
+    VII: { wiring: "NZJHGRCXMYSWBOUFAIVLPEKQDT", notches: "MZ" },
+    VIII: { wiring: "FKQHTLXOCBJSPDZRAMEWNIUYGV", notches: "MZ" },
+  };
+  const GREEK = { Beta: "LEYJVCNIXWPBQMDRTAKZGFUHOS", Gamma: "FSOKANUERHMBTIYCWLQPZXVGJD" };
+  const REFLECTORS = { B: "ENKQAUYWJICOPBLMDXZVFTHRGS", C: "RDOBJNTKVEHMLFCWZAXGYIPSUQ" };
+  const CRIB_LENGTHS = [12, 20, 30];
+  const STATES = 17576;
+
+  function notchMask(letters) {
+    const mask = new Uint8Array(26);
+    for (const c of letters) mask[c.charCodeAt(0) - 65] = 1;
+    return mask;
+  }
+
+  function parsePlugs(text) {
+    const table = Array.from({ length: 26 }, (_, i) => i);
+    for (const pair of text.toUpperCase().split(/\s+/).filter(Boolean)) {
+      if (!/^[A-Z]{2}$/.test(pair)) return { table: null, error: `«${pair}» er ikke et par. Skriv to bokstaver, for eksempel AT.` };
+      const [a, b] = nums(pair);
+      if (a === b) return { table: null, error: `«${pair}» kobler en bokstav til seg selv. Velg to ulike bokstaver.` };
+      for (const v of [a, b]) {
+        if (table[v] !== v) return { table: null, error: `${letter(v)} er allerede plugget. Fjern ett av parene.` };
+      }
+      table[a] = b;
+      table[b] = a;
+    }
+    return { table, error: null };
+  }
+
+  function encrypt(cfg, text) {
+    const [greek, left, middle, right] = cfg.rotors;
+    const wirings = [nums(GREEK[greek]), nums(ROTORS[left].wiring), nums(ROTORS[middle].wiring), nums(ROTORS[right].wiring)];
+    const inverses = wirings.map(invert);
+    const reflector = nums(REFLECTORS[cfg.reflector]);
+    const rings = nums(cfg.rings);
+    const pos = nums(cfg.start);
+    const plug = parsePlugs(cfg.plugs).table;
+    const rightMask = notchMask(cfg.right);
+    const middleMask = notchMask(cfg.middle);
+    const through = (v, slot, table) => {
+      const offset = pos[slot] - rings[slot];
+      return mod26(table[mod26(v + offset)] - offset);
+    };
+    let output = "";
+    for (const c of text) {
+      if (middleMask[pos[2]]) { pos[1] = (pos[1] + 1) % 26; pos[2] = (pos[2] + 1) % 26; }
+      else if (rightMask[pos[3]]) { pos[2] = (pos[2] + 1) % 26; }
+      pos[3] = (pos[3] + 1) % 26;
+      let v = plug[c.charCodeAt(0) - 65];
+      for (const slot of [3, 2, 1, 0]) v = through(v, slot, wirings[slot]);
+      v = reflector[v];
+      for (const slot of [0, 1, 2, 3]) v = through(v, slot, inverses[slot]);
+      output += letter(plug[v]);
+    }
+    return { output, positions: pos };
+  }
+
+  function minGap(letters) {
+    const sorted = nums(letters).sort((a, b) => a - b);
+    if (sorted.length < 2) return 26;
+    let smallest = 26;
+    sorted.forEach((v, i) => { smallest = Math.min(smallest, mod26(sorted[(i + 1) % sorted.length] - v)); });
+    return smallest;
+  }
+
+  function cribStill(length, rightMask, middleMask) {
+    let still = 0;
+    for (let startM = 0; startM < 26; startM++) {
+      for (let startR = 0; startR < 26; startR++) {
+        let m = startM, r = startR, moved = false;
+        for (let i = 0; i < length - 1 && !moved; i++) {
+          moved = Boolean(middleMask[m] || rightMask[r]);
+          if (moved) break;
+          r = (r + 1) % 26;
+        }
+        if (!moved) still++;
+      }
+    }
+    return still / 676;
+  }
+
+  function pairPeriod(state, rightMask, middleMask) {
+    const firstM = Math.floor(state / 26) % 26, firstR = state % 26;
+    let m = firstM, r = firstR, count = 0;
+    do {
+      if (middleMask[m] || rightMask[r]) m = (m + 1) % 26;
+      r = (r + 1) % 26;
+      count++;
+    } while (m !== firstM || r !== firstR);
+    return count;
+  }
+
+  function analyze(right, middle) {
+    const rightMask = notchMask(right), middleMask = notchMask(middle);
+    const next = new Int32Array(STATES);
+    for (let s = 0; s < STATES; s++) {
+      let l = Math.floor(s / 676), m = Math.floor(s / 26) % 26;
+      const r = s % 26;
+      if (middleMask[m]) { l = (l + 1) % 26; m = (m + 1) % 26; }
+      else if (rightMask[r]) { m = (m + 1) % 26; }
+      next[s] = l * 676 + m * 26 + ((r + 1) % 26);
+    }
+
+    const cycleOf = new Int32Array(STATES).fill(-1);
+    const visitStamp = new Int32Array(STATES).fill(-1);
+    const pathIndex = new Int32Array(STATES);
+    const cycles = [];
+    for (let start = 0; start < STATES; start++) {
+      const path = [];
+      let s = start;
+      while (cycleOf[s] === -1 && visitStamp[s] !== start) {
+        visitStamp[s] = start;
+        pathIndex[s] = path.length;
+        path.push(s);
+        s = next[s];
+      }
+      let id = cycleOf[s];
+      if (id === -1) { id = cycles.length; cycles.push(path.slice(pathIndex[s])); }
+      for (const visited of path) cycleOf[visited] = id;
+    }
+
+    const basin = new Int32Array(cycles.length);
+    for (let s = 0; s < STATES; s++) basin[cycleOf[s]]++;
+    let mainId = 0;
+    for (let id = 1; id < cycles.length; id++) {
+      if (basin[id] > basin[mainId] || (basin[id] === basin[mainId] && cycles[id].length > cycles[mainId].length)) mainId = id;
+    }
+    const main = cycles[mainId];
+
+    const moves = [];
+    let doubles = 0;
+    main.forEach((s, i) => {
+      const m = Math.floor(s / 26) % 26, r = s % 26;
+      if (middleMask[m] || rightMask[r]) moves.push(i);
+      if (middleMask[m]) doubles++;
+    });
+    let longestStill = main.length;
+    if (moves.length) {
+      longestStill = 0;
+      moves.forEach((a, i) => {
+        const gap = ((moves[(i + 1) % moves.length] - a) % main.length + main.length) % main.length || main.length;
+        longestStill = Math.max(longestStill, gap);
+      });
+    }
+
+    const crib = {};
+    for (const k of CRIB_LENGTHS) crib[k] = cribStill(k, rightMask, middleMask);
+    return {
+      periodMain: main.length,
+      periodMin: Math.min(...cycles.map((c) => c.length)),
+      pairPeriod: pairPeriod(main[0], rightMask, middleMask),
+      pressesPerMiddleMove: main.length / Math.max(moves.length, 1),
+      longestMiddleStill: longestStill,
+      doublePer1000: (1000 * doubles) / main.length,
+      cribStill: crib,
+      minGap: Math.min(minGap(right), minGap(middle)),
+    };
+  }
+
+  function timeline(positions, right, middle, count) {
+    const rightMask = notchMask(right), middleMask = notchMask(middle);
+    let m = positions[2], r = positions[3];
+    const rows = [];
+    for (let i = 0; i < count; i++) {
+      const double = Boolean(middleMask[m]);
+      const trigger = Boolean(rightMask[r]);
+      rows.push({ trigger, middleMoves: double || trigger, leftMoves: double, double });
+      if (double || trigger) m = (m + 1) % 26;
+      r = (r + 1) % 26;
+    }
+    return rows;
+  }
+
+  function evenNotches(count) {
+    let out = "";
+    for (let i = 0; i < count; i++) out += letter(Math.floor((i * 26) / count));
+    return out;
+  }
+
+  return { ROTORS, GREEK, encrypt, analyze, timeline, evenNotches, parsePlugs, minGap, letter, nums };
+})();
+</script>
+
+<script id="scene3d">
+var M4Scene = (function () {
+  const CAD = {"letter_radius":50.0,"letter_width":12.0,"track_radius":47.0,"track_width":8.0,"hub_diameter":76.0,"bore_clearance":0.3,"notch_depth":3.0,"slot_top_width":4.0,"slot_ramp_length":4.5,"key_width":1.8,"key_undercut_width":2.6,"key_depth":1.5,"edge_chamfer":0.3,"pawl_offset_letters":8,"plate_thickness":2.0,"plate_inner_radius":40.0,"shim_side_clearance":0.1,"shim_floor_clearance":0.05,"shim_axial_clearance":0.1,"shim_tip_land":0.15,"ratchet_width":6.0,"ratchet_tip_radius":46.0,"ratchet_root_radius":42.5,"ratchet_lead_deg":2.3,"thumb_width":5.0,"thumb_radius":52.0,"knurl_radius":1.6,"spindle_diameter":8.0,"contact_circle_radius":31.0,"contact_pin_diameter":2.8,"stack_gap":0.5,"entry_width":18.0,"collar_inner_z":-2.0,"collar_width":6.0,"groove_margin_deg":3.0,"greek_width":16.0,"reflector_width":12.0,"reflector_radius":44.0,"catch_radius":43.0,"prong_tangent_width":3.0,"prong_axial_width":5.0,"prong_chamfer":0.6,"bridge_clearance":0.5,"bridge_height":4.5,"arm_axial_width":5.0,"arm_width":6.0,"pawl_pivot_radial":46.0,"pawl_pivot_tangent":34.0,"pawl_pin_diameter":4.0,"pawl_boss_radius":6.0,"ride_clearance":0.1,"pawl_spring_tangent":14.0,"pawl_spring_radius":3.5,"spring_bar_inner_radius":64.0,"spring_bar_size":6.0,"yoke_thickness":4.0,"yoke_arm_width":12.0,"sleeve_radius":6.0,"crank_radius":20.0,"crank_below_horizontal_deg":20.0,"crank_pin_radius":2.0,"stop_pin_radius":1.5,"stop_pin_radial":14.0,"stop_clearance":0.1,"frame_thickness":6.0,"frame_front_y":192.0,"frame_back_y":220.0,"clamp_spring_length":18.0,"clamp_spring_radius":7.0,"detent_letters_from_top":-7.5,"detent_rod_radius":1.5,"detent_spring_start":56.0,"detent_rail_radial":68.0,"axis_y":205.0,"axis_z":95.0,"case_width":340.0,"case_depth":280.0,"case_height":160.0,"case_wall":10.0,"deck_top_z":110.0,"deck_thickness":3.0,"hump_top_z":155.0,"key_cap_radius":9.0,"key_cap_top_z":132.0,"key_stem_radius":2.5,"key_collar_radius":4.0,"key_collar_height":4.0,"key_spring_radius":3.8,"guide_plate_z":62.0,"guide_plate_thickness":3.0,"guide_plate_front_y":23.0,"guide_plate_back_y":98.0,"guide_hole_radius":3.5,"foot_top_z":38.0,"foot_bottom_z":27.0,"foot_cheek_thickness":1.2,"lever_z":[30.0,36.0],"lever_width":5.0,"drive_bar_y":130.0,"drive_bar_height":6.0,"drive_bar_gap":0.05,"key_to_bar_ratio":3.0,"main_spring_radius":5.0,"lamp_bulb_radius":6.0,"lamp_bulb_length":15.0,"lamp_board_z":87.0,"lamp_board_thickness":3.0,"lamp_board_front_y":92.5,"lamp_board_back_y":148.0,"lamp_socket_radius":7.5,"lamp_socket_height":8.0,"switch_offset_y":12.0};
+  const LINK_X = [82.5, -97.5];
+  const LAMP_POST_POSITIONS = [[-127.5, 104], [-127.5, 144], [112.5, 104], [112.5, 144]];
+  const MAIN_SPRING_X = [-45, 45];
+  const KEY_ROWS = ["QWERTZUIO", "ASDFGHJK", "PYXCVBNML"];
+  const KEY_ROW_Y = [88, 58, 28];
+  const LAMP_ROW_Y = [140, 120, 100];
+  const ROW_X_START = [-120, -105, -112.5];
+  const PLUG_ROW_Z = [86, 62, 38];
+  const KEY_PITCH = 30;
+  const BASE_SLOT_OFFSETS = [0, 2, 5, 8, 11, 14, 17, 20, 23];
+  const TAU = Math.PI * 2;
+  const PITCH = TAU / 26;
+  const ARC_STEP = TAU / 180;
+  const LEFT_STROKE_FRACTION = 0.45;
+  const CONTACT_END_FRACTION = 0.6;
+  const MAX_QUEUE_BEFORE_RUSH = 6;
+  const COLOURS = { steel: 0x9aa3ae, band: 0xb4bcc7, dark: 0x4a5463, shim: 0x2858d6, plate: 0xd9a441, pawl: 0x2858d6, yoke: 0xd9a441, key: 0x2b3440, lever: 0x7c8796, glass: 0xc8ced6, battery: 0xb3362b, cable: 0xb3362b, lamp: 0xe8dcc0, lit: 0xffb000, spring: 0x2fa36b, copper: 0xb87333, detent: 0x7c5cff, mount: 0x8a94a3 };
+  const FACES = { machine: [[-330, -440, 520], [0, 140, 70]], rotors: [[60, -140, 330], [0, 205, 100]], pawls: [[150, 500, 150], [0, 225, 80]] };
+
+  const letterIndex = (c) => c.charCodeAt(0) - 65;
+  const letterOf = (n) => String.fromCharCode(65 + n);
+  const ease = (t) => t * t * (3 - 2 * t);
+
+  function slotLetters(rotor, stock) {
+    if (stock.length !== 1) return stock;
+    const target = letterIndex(stock);
+    for (let shift = 0; shift < 26; shift++) {
+      const indexes = BASE_SLOT_OFFSETS.map((o) => (o + shift) % 26).sort((a, b) => a - b);
+      if (indexes.includes(target)) return indexes.map(letterOf).join("");
+    }
+    return stock;
+  }
+
+  function create({ canvas, onKey, onToggleNotch, onPress }) {
+    let renderer;
+    try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true }); } catch (error) { return null; }
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(30, 1, 5, 4000);
+    camera.up.set(0, 0, 1);
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x667080, 0.85));
+    const sun = new THREE.DirectionalLight(0xffffff, 0.75);
+    sun.position.set(-200, -300, 500);
+    scene.add(sun);
+
+    const material = (color) => new THREE.MeshStandardMaterial({ color, metalness: 0.2, roughness: 0.6 });
+    const glass = new THREE.MeshStandardMaterial({ color: COLOURS.glass, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide });
+    const mats = Object.fromEntries(Object.entries(COLOURS).map(([k, v]) => [k, material(v)]));
+    const invisibleHit = new THREE.MeshBasicMaterial({ visible: false });
+
+    const add = (parent, geometry, mat) => { const m = new THREE.Mesh(geometry, mat); parent.add(m); return m; };
+    const extrude = (shape, depth, z) => { const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 72 }); g.translate(0, 0, z); return g; };
+    const polygon = (points) => { const s = new THREE.Shape(); points.forEach(([x, y], i) => (i ? s.lineTo(x, y) : s.moveTo(x, y))); s.closePath(); return s; };
+    const circleHole = (radius, x = 0, y = 0) => { const p = new THREE.Path(); p.absarc(x, y, radius, 0, TAU, true); return p; };
+    const annulus = (outer, inner) => { const s = new THREE.Shape(); s.absarc(0, 0, outer, 0, TAU, false); s.holes.push(circleHole(inner)); return s; };
+    const box = (w, d, h, x, y, z, mat, parent = root) => { const m = add(parent, new THREE.BoxGeometry(w, d, h), mat); m.position.set(x, y, z); return m; };
+    const zCylinder = (radius, height, mat, parent, segments = 24) => { const g = new THREE.CylinderGeometry(radius, radius, height, segments); g.rotateX(Math.PI / 2); return add(parent, g, mat); };
+    const strip = (a, b, width) => {
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const nx = -(b[1] - a[1]) / len * width / 2, ny = (b[0] - a[0]) / len * width / 2;
+      return polygon([[a[0] + nx, a[1] + ny], [b[0] + nx, b[1] + ny], [b[0] - nx, b[1] - ny], [a[0] - nx, a[1] - ny]]);
+    };
+    const polar = (r, t, angle) => [r * Math.cos(angle) - t * Math.sin(angle), r * Math.sin(angle) + t * Math.cos(angle)];
+
+    const root = new THREE.Group();
+    scene.add(root);
+    const rotorBody = CAD.ratchet_width + CAD.thumb_width + CAD.letter_width + CAD.track_width;
+    const halfLength = (CAD.entry_width + 3 * rotorBody + CAD.greek_width + CAD.reflector_width + 5 * CAD.stack_gap) / 2;
+    const rightZ = -(CAD.ratchet_width + CAD.thumb_width);
+    const totalWidth = CAD.letter_width + CAD.track_width;
+    const floorRadius = CAD.track_radius - CAD.notch_depth;
+    const boreRadius = (CAD.hub_diameter + CAD.bore_clearance) / 2;
+    const spindleBore = CAD.spindle_diameter / 2 + 0.1;
+    const entryX = halfLength - CAD.entry_width;
+    const rightX = entryX - CAD.stack_gap + rightZ;
+    const middleX = rightX - totalWidth - CAD.stack_gap + rightZ;
+    const leftX = middleX - totalWidth - CAD.stack_gap + rightZ;
+    const greekX = leftX - totalWidth - CAD.stack_gap;
+    const reflectorX = greekX - CAD.greek_width - CAD.stack_gap;
+    const pawlAngle = CAD.pawl_offset_letters * PITCH;
+    const pivotR = CAD.pawl_pivot_radial + 6;
+    const usableTrackCentre = CAD.letter_width + (CAD.track_width - CAD.plate_thickness) / 2;
+    const ratchetCentreZ = totalWidth + CAD.stack_gap + CAD.ratchet_width / 2;
+    const armCentreZ = (usableTrackCentre + ratchetCentreZ) / 2;
+
+    function springGeometry(radius, coils, wire) {
+      class Helix extends THREE.Curve {
+        getPoint(t, target = new THREE.Vector3()) {
+          const a = t * coils * TAU;
+          return target.set(radius * Math.cos(a), radius * Math.sin(a), t);
+        }
+      }
+      return new THREE.TubeGeometry(new Helix(), Math.round(coils * 14), wire, 6, false);
+    }
+    const makeSpring = (parent, radius, coils, wire, length) => {
+      const mesh = add(parent, springGeometry(radius, coils, wire), mats.spring);
+      mesh.scale.z = length;
+      return mesh;
+    };
+    const xExtrude = (section, xStart, length, mat, parent = root) => {
+      const g = extrude(polygon(section), length, 0);
+      g.applyMatrix4(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(1, 0, 0)));
+      g.translate(xStart, 0, 0);
+      return add(parent, g, mat);
+    };
+    const xCylinder = (radius, xStart, length, y, z, mat, parent = root) => {
+      const g = new THREE.CylinderGeometry(radius, radius, length, 18);
+      g.rotateZ(-Math.PI / 2);
+      g.translate(xStart + length / 2, y, z);
+      return add(parent, g, mat);
+    };
+    function addContactPins(parent, tipZ, bodyDirection) {
+      const g = new THREE.CylinderGeometry(CAD.contact_pin_diameter / 2, CAD.contact_pin_diameter / 2, 3, 8);
+      g.rotateX(Math.PI / 2);
+      const pins = new THREE.InstancedMesh(g, mats.copper, 26);
+      const place = new THREE.Matrix4();
+      for (let i = 0; i < 26; i++) {
+        const a = i * PITCH;
+        place.makeTranslation(CAD.contact_circle_radius * Math.cos(a), CAD.contact_circle_radius * Math.sin(a), tipZ + bodyDirection * 1.5);
+        pins.setMatrixAt(i, place);
+      }
+      parent.add(pins);
+    }
+
+    function stackFrame(x) {
+      const g = new THREE.Group();
+      g.position.set(x, CAD.axis_y, CAD.axis_z);
+      g.rotation.y = -Math.PI / 2;
+      root.add(g);
+      return g;
+    }
+
+    function letterTexture() {
+      const c = document.createElement("canvas");
+      c.width = 2080; c.height = 80;
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = "#b4bcc7"; ctx.fillRect(0, 0, c.width, c.height);
+      ctx.fillStyle = "#1d2938"; ctx.font = "600 56px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      for (let i = 0; i < 26; i++) {
+        ctx.save();
+        ctx.translate((((i / 26 + 0.25) % 1) * c.width + c.width) % c.width, c.height / 2);
+        ctx.rotate(Math.PI / 2);
+        ctx.fillText(letterOf(i), 0, 3);
+        ctx.restore();
+      }
+      const texture = new THREE.CanvasTexture(c);
+      texture.wrapS = THREE.RepeatWrapping;
+      texture.anisotropy = 4;
+      return texture;
+    }
+    const lettersMaterial = new THREE.MeshStandardMaterial({ map: letterTexture(), metalness: 0.1, roughness: 0.7 });
+
+    function addLetterBand(parent, radius, z, width) {
+      add(parent, extrude(annulus(radius, spindleBore), width, z), mats.band);
+      const g = new THREE.CylinderGeometry(radius + 0.03, radius + 0.03, width, 104, 1, true);
+      g.rotateX(Math.PI / 2);
+      g.translate(0, 0, z + width / 2);
+      add(parent, g, lettersMaterial);
+    }
+
+    function ratchetShape() {
+      const points = [];
+      const lead = CAD.ratchet_lead_deg * Math.PI / 180;
+      for (let i = 0; i < 26; i++) {
+        const tip = i * PITCH - lead;
+        const rootAngle = tip + 0.1 * Math.PI / 180;
+        points.push([CAD.ratchet_tip_radius * Math.cos(tip), CAD.ratchet_tip_radius * Math.sin(tip)]);
+        points.push([CAD.ratchet_root_radius * Math.cos(rootAngle), CAD.ratchet_root_radius * Math.sin(rootAngle)]);
+      }
+      const s = polygon(points);
+      s.holes.push(circleHole(spindleBore));
+      return s;
+    }
+
+    function trackShape(slotAngles) {
+      const shape = new THREE.Shape();
+      const R = CAD.track_radius;
+      if (!slotAngles.length) { shape.absarc(0, 0, R, 0, TAU, false); shape.holes.push(circleHole(boreRadius)); return shape; }
+      const half = CAD.slot_top_width / 2;
+      const key = CAD.key_width / 2;
+      const under = CAD.key_undercut_width / 2;
+      const keyBottom = floorRadius - CAD.key_depth;
+      const startT = half + CAD.edge_chamfer;
+      const endT = half + CAD.slot_ramp_length;
+      const startAngle = Math.asin(startT / R);
+      const endAngle = Math.asin(endT / R);
+      const pts = [];
+      const sorted = [...slotAngles].sort((a, b) => a - b);
+      sorted.forEach((a, i) => {
+        [[R, -startT], [R - CAD.edge_chamfer, -half], [floorRadius, -half], [floorRadius, -key], [keyBottom, -under], [keyBottom, under], [floorRadius, key], [floorRadius, half], [R, endT]].forEach(([r, t]) => pts.push(polar(r, t, a)));
+        const next = i + 1 < sorted.length ? sorted[i + 1] : sorted[0] + TAU;
+        for (let b = a + endAngle + ARC_STEP; b < next - startAngle; b += ARC_STEP) pts.push([R * Math.cos(b), R * Math.sin(b)]);
+      });
+      const s = polygon(pts);
+      s.holes.push(circleHole(boreRadius));
+      return s;
+    }
+
+    function shimGeometry() {
+      const side = CAD.shim_side_clearance;
+      const seat = floorRadius + CAD.shim_floor_clearance;
+      const tailBottom = floorRadius - CAD.key_depth + CAD.shim_floor_clearance;
+      const crown = CAD.track_radius;
+      const half = CAD.slot_top_width / 2;
+      const key = CAD.key_width / 2 - side;
+      const under = CAD.key_undercut_width / 2 - side;
+      const tipR = crown - CAD.shim_tip_land;
+      const tip = half + (tipR - seat) * CAD.slot_ramp_length / CAD.notch_depth;
+      const length = CAD.track_width - CAD.plate_thickness - 2 * CAD.shim_axial_clearance;
+      return extrude(polygon([[tailBottom, -under], [seat, -key], [seat, -(half - side)], [crown, -(half - side)], [crown, tip], [tipR, tip], [seat, half], [seat, key], [tailBottom, under]]), length, CAD.letter_width + CAD.shim_axial_clearance);
+    }
+    const shimGeo = shimGeometry();
+    const hitGeo = new THREE.BoxGeometry(6, 11, 6);
+
+    function knurledThumbShape() {
+      const pts = [];
+      const count = 26 * 40;
+      for (let i = 0; i < count; i++) {
+        const a = i * TAU / count;
+        const fromNotch = (((a / PITCH - 0.5) % 1 + 1.5) % 1 - 0.5) * PITCH * CAD.thumb_radius;
+        const depth = Math.abs(fromNotch) < CAD.knurl_radius ? Math.sqrt(CAD.knurl_radius ** 2 - fromNotch ** 2) : 0;
+        const r = CAD.thumb_radius - depth;
+        pts.push([r * Math.cos(a), r * Math.sin(a)]);
+      }
+      const s = polygon(pts);
+      s.holes.push(circleHole(spindleBore));
+      return s;
+    }
+    const thumbGeo = extrude(knurledThumbShape(), CAD.thumb_width, -CAD.thumb_width);
+
+    function buildCore(parent) {
+      add(parent, extrude(ratchetShape(), CAD.ratchet_width, rightZ), mats.steel);
+      add(parent, thumbGeo, mats.dark);
+      add(parent, extrude(annulus(CAD.hub_diameter / 2, spindleBore), totalWidth, 0), mats.dark);
+      addContactPins(parent, rightZ - (CAD.stack_gap - 0.05), 1);
+      const handleLength = CAD.thumb_radius + 1.5 - CAD.catch_radius;
+      const handle = new THREE.CylinderGeometry(0.9, 0.9, handleLength, 8);
+      handle.rotateZ(-Math.PI / 2);
+      handle.translate(CAD.catch_radius + handleLength / 2, 0, -2);
+      add(parent, handle, mats.detent);
+    }
+
+    function makeRotor(x, field) {
+      const frame = stackFrame(x);
+      const spin = new THREE.Group();
+      frame.add(spin);
+      buildCore(spin);
+      addLetterBand(spin, CAD.letter_radius, 0, CAD.letter_width);
+      const plate = add(spin, extrude(annulus(CAD.track_radius, CAD.plate_inner_radius + 0.1), CAD.plate_thickness, totalWidth - CAD.plate_thickness), mats.plate);
+      add(spin, extrude(annulus(CAD.plate_inner_radius, boreRadius), CAD.plate_thickness, totalWidth - CAD.plate_thickness), mats.steel);
+      const notchGroup = new THREE.Group();
+      spin.add(notchGroup);
+      return { field, spin, plate, notchGroup, key: "", window: 0 };
+    }
+    const rotors = { right: makeRotor(rightX, "right"), middle: makeRotor(middleX, "middle"), left: makeRotor(leftX, null) };
+
+    const greekFrame = stackFrame(greekX);
+    const greekSpin = new THREE.Group();
+    greekFrame.add(greekSpin);
+    addLetterBand(greekSpin, CAD.letter_radius, 0, CAD.greek_width);
+    addContactPins(greekSpin, -(CAD.stack_gap - 0.05), 1);
+    addContactPins(greekSpin, CAD.greek_width + CAD.stack_gap - 0.05, -1);
+    add(stackFrame(reflectorX), extrude(annulus(CAD.reflector_radius, spindleBore), CAD.reflector_width, 0), mats.dark);
+
+    const entryFrame = stackFrame(entryX);
+    add(entryFrame, extrude(annulus(floorRadius - 1, spindleBore), CAD.entry_width, -CAD.entry_width), mats.dark);
+    const collar = [];
+    const grooveMargin = CAD.groove_margin_deg * Math.PI / 180;
+    const grooveStart = pawlAngle - PITCH - grooveMargin;
+    const grooveStop = pawlAngle + grooveMargin;
+    for (let a = 0; a < TAU; a += ARC_STEP / 2) {
+      const r = a >= grooveStart && a <= grooveStop ? floorRadius : CAD.track_radius;
+      collar.push([r * Math.cos(a), r * Math.sin(a)]);
+    }
+    const collarShape = polygon(collar);
+    collarShape.holes.push(circleHole(spindleBore));
+    add(entryFrame, extrude(collarShape, CAD.collar_width, CAD.collar_inner_z - CAD.collar_width), mats.steel);
+
+    function rebuildNotches(rotor, cut, open) {
+      if (rotor.key === cut + "|" + open) return;
+      rotor.key = cut + "|" + open;
+      rotor.notchGroup.children.slice().forEach((child) => { if (child.userData.ownGeometry) child.geometry.dispose(); rotor.notchGroup.remove(child); });
+      const ringAngle = (c) => ((letterIndex(c) + CAD.pawl_offset_letters) % 26) * PITCH;
+      const track = add(rotor.notchGroup, extrude(trackShape([...cut].map(ringAngle)), CAD.track_width - CAD.plate_thickness, CAD.letter_width), mats.steel);
+      track.userData.ownGeometry = true;
+      [...cut].forEach((c) => {
+        const holder = new THREE.Group();
+        holder.rotation.z = ringAngle(c);
+        rotor.notchGroup.add(holder);
+        if (!open.includes(c)) add(holder, shimGeo, mats.shim);
+        if (rotor.field) {
+          const hit = add(holder, hitGeo, invisibleHit);
+          hit.position.set(floorRadius + 1.5, 1.5, usableTrackCentre);
+          hit.userData.slot = { field: rotor.field, letter: c };
+        }
+      });
+    }
+
+    function pawlGroup() {
+      const g = new THREE.Group();
+      const usable = usableTrackCentre;
+      const ratchetCentre = ratchetCentreZ;
+      const halfT = CAD.prong_tangent_width / 2;
+      const halfZ = CAD.prong_axial_width / 2;
+      const bridgeBottom = CAD.track_radius + CAD.bridge_clearance;
+      const bridgeTop = bridgeBottom + CAD.bridge_height;
+      const prong = polygon([[floorRadius, -halfT], [bridgeBottom + 0.1, -halfT], [bridgeBottom + 0.1, halfT], [floorRadius + CAD.prong_chamfer, halfT], [floorRadius, halfT - CAD.prong_chamfer]]);
+      add(g, extrude(prong, CAD.prong_axial_width, usable - halfZ), mats.pawl);
+      add(g, extrude(prong, CAD.prong_axial_width, ratchetCentre - halfZ), mats.pawl);
+      add(g, extrude(polygon([[bridgeBottom, halfT + 0.5], [bridgeTop, halfT + 0.5], [bridgeTop, -halfT - 0.5], [bridgeBottom, -halfT - 0.5]]), ratchetCentre - usable + CAD.prong_axial_width, usable - halfZ), mats.pawl);
+      const armZ = armCentreZ - CAD.arm_axial_width / 2;
+      add(g, extrude(strip([bridgeBottom + CAD.arm_width / 2, 0], [pivotR, CAD.pawl_pivot_tangent], CAD.arm_width), CAD.arm_axial_width, armZ), mats.pawl);
+      const boss = new THREE.Shape();
+      boss.absarc(pivotR, CAD.pawl_pivot_tangent, CAD.pawl_boss_radius, 0, TAU, false);
+      boss.holes.push(circleHole(CAD.pawl_pin_diameter / 2, pivotR, CAD.pawl_pivot_tangent));
+      add(g, extrude(boss, CAD.arm_axial_width, armZ), mats.pawl);
+      return g;
+    }
+
+    function makePawl(anchorX) {
+      const frame = stackFrame(anchorX);
+      const swingRoot = new THREE.Group();
+      frame.add(swingRoot);
+      const hinge = new THREE.Group();
+      hinge.position.set(pivotR, CAD.pawl_pivot_tangent, 0);
+      swingRoot.add(hinge);
+      const body = pawlGroup();
+      body.position.set(-pivotR, -CAD.pawl_pivot_tangent, 0);
+      hinge.add(body);
+      const spring = makeSpring(swingRoot, CAD.pawl_spring_radius - 0.6, 5, 0.45, 8);
+      spring.rotation.y = Math.PI / 2;
+      return { swingRoot, hinge, spring };
+    }
+    function pawlSpringSeat(lift) {
+      const startR = CAD.track_radius + CAD.bridge_clearance + CAD.arm_width / 2;
+      const fraction = CAD.pawl_spring_tangent / CAD.pawl_pivot_tangent;
+      return startR + (pivotR - startR) * fraction + CAD.arm_width / 2 + lift * (1 - fraction);
+    }
+    const pawls = [makePawl(rightX + totalWidth + CAD.stack_gap - rightZ), makePawl(rightX), makePawl(middleX)];
+
+    const yokeFrame = stackFrame(0);
+    const yokeSpin = new THREE.Group();
+    yokeFrame.add(yokeSpin);
+    const pinLocal = polar(pivotR, CAD.pawl_pivot_tangent, pawlAngle);
+    const crankDrop = CAD.crank_below_horizontal_deg * Math.PI / 180;
+    const crankLocal = [-CAD.crank_radius * Math.sin(crankDrop), -CAD.crank_radius * Math.cos(crankDrop)];
+    const yokeZRight = -(halfLength + CAD.stack_gap + CAD.yoke_thickness);
+    const yokeZLeft = halfLength + CAD.stack_gap;
+    [yokeZRight, yokeZLeft].forEach((z) => {
+      add(yokeSpin, extrude(strip([0, 0], pinLocal, CAD.yoke_arm_width), CAD.yoke_thickness, z), mats.yoke);
+      add(yokeSpin, extrude(strip([0, 0], crankLocal, CAD.yoke_arm_width), CAD.yoke_thickness, z), mats.yoke);
+    });
+    const pin = zCylinder(CAD.pawl_pin_diameter / 2, 2 * (halfLength + CAD.stack_gap + CAD.yoke_thickness), mats.yoke, yokeSpin, 12);
+    pin.position.set(pinLocal[0], pinLocal[1], 0);
+    const barMidRadial = CAD.spring_bar_inner_radius + CAD.spring_bar_size / 2;
+    const barLocal = polar(barMidRadial, CAD.pawl_spring_tangent, pawlAngle);
+    [yokeZRight, yokeZLeft].forEach((z) => add(yokeSpin, extrude(strip(pinLocal, barLocal, 8), CAD.yoke_thickness, z), mats.yoke));
+    const halfSpringBar = CAD.spring_bar_size / 2;
+    const springBarOutline = polygon([[-halfSpringBar, -halfSpringBar], [halfSpringBar, -halfSpringBar], [halfSpringBar, halfSpringBar], [-halfSpringBar, halfSpringBar]].map(([r, t]) => polar(barMidRadial + r, CAD.pawl_spring_tangent + t, pawlAngle)));
+    add(yokeSpin, extrude(springBarOutline, -2 * yokeZRight, yokeZRight), mats.yoke);
+
+    const yokeRightX = halfLength + CAD.stack_gap;
+    const yokeLeftX = -halfLength - CAD.stack_gap - CAD.yoke_thickness;
+    const crankPinRightStart = yokeRightX + CAD.yoke_thickness;
+    const crankPinRightLength = LINK_X[0] + 1.5 - crankPinRightStart;
+    const crankPinLeftLength = yokeLeftX - (LINK_X[1] - 1.5);
+    [[crankPinRightLength, -(crankPinRightStart + crankPinRightLength / 2)], [crankPinLeftLength, -(yokeLeftX - crankPinLeftLength / 2)]].forEach(([length, z]) => {
+      const crankPin = zCylinder(CAD.crank_pin_radius, length, mats.yoke, yokeSpin, 12);
+      crankPin.position.set(crankLocal[0], crankLocal[1], z);
+    });
+
+    const frameInner = halfLength + CAD.stack_gap + CAD.yoke_thickness + CAD.stack_gap;
+    const frameFront = CAD.frame_front_y, frameBack = CAD.frame_back_y, frameTop = CAD.axis_z + 14;
+    const frameSection = [[frameFront, CAD.case_wall], [frameFront, 72], [135, 72], [135, 84], [176, 78], [frameFront, 78], [frameFront, frameTop], [frameBack, frameTop], [frameBack, CAD.case_wall]];
+    [frameInner, -frameInner - CAD.frame_thickness].forEach((x) => xExtrude(frameSection, x, CAD.frame_thickness, mats.dark));
+
+    const rightOuter = frameInner + CAD.frame_thickness;
+    const nutX = rightOuter + CAD.clamp_spring_length;
+    xCylinder(CAD.spindle_diameter / 2, -rightOuter, nutX + 4 + rightOuter, CAD.axis_y, CAD.axis_z, mats.dark);
+    xCylinder(CAD.clamp_spring_radius, nutX, 4, CAD.axis_y, CAD.axis_z, mats.dark);
+    xCylinder(CAD.sleeve_radius, halfLength, frameInner - halfLength, CAD.axis_y, CAD.axis_z, mats.lever);
+    xCylinder(CAD.sleeve_radius, -halfLength - CAD.stack_gap - CAD.yoke_thickness, CAD.stack_gap + CAD.yoke_thickness, CAD.axis_y, CAD.axis_z, mats.lever);
+    const clampSpring = makeSpring(root, CAD.clamp_spring_radius - 0.8, 6, 0.8, CAD.clamp_spring_length);
+    clampSpring.rotation.y = Math.PI / 2;
+    clampSpring.position.set(rightOuter, CAD.axis_y, CAD.axis_z);
+
+    const crankLength = Math.hypot(crankLocal[0], crankLocal[1]);
+    const crankU = [crankLocal[0] / crankLength, crankLocal[1] / crankLength];
+    const crankN = [-crankU[1], crankU[0]];
+    const stopOffset = CAD.yoke_arm_width / 2 + CAD.stop_pin_radius + CAD.stop_clearance;
+    const restStop = [CAD.stop_pin_radial * crankU[0] + stopOffset * crankN[0], CAD.stop_pin_radial * crankU[1] + stopOffset * crankN[1]];
+    const forwardLocal = [CAD.stop_pin_radial * crankU[0] - stopOffset * crankN[0], CAD.stop_pin_radial * crankU[1] - stopOffset * crankN[1]];
+    const forwardStop = polar(forwardLocal[0], forwardLocal[1], -PITCH);
+    [restStop, forwardStop].forEach((p) => xCylinder(CAD.stop_pin_radius, yokeRightX, frameInner - yokeRightX, CAD.axis_y + p[1], CAD.axis_z + p[0], mats.detent));
+
+    const detentAngle = CAD.detent_letters_from_top * PITCH;
+    const railY = CAD.axis_y + CAD.detent_rail_radial * Math.sin(detentAngle);
+    const railZ = CAD.axis_z + CAD.detent_rail_radial * Math.cos(detentAngle);
+    box(2 * frameInner, 6, 6, 0, railY, railZ, mats.dark);
+    const detentHolder = new THREE.Group();
+    detentHolder.rotation.z = detentAngle;
+    stackFrame(0).add(detentHolder);
+    const railFace = CAD.detent_rail_radial - 3;
+    const tipDrop = Math.sqrt(CAD.knurl_radius ** 2 - CAD.detent_rod_radius ** 2);
+    [[rightX + CAD.thumb_width / 2, CAD.thumb_radius], [middleX + CAD.thumb_width / 2, CAD.thumb_radius], [leftX + CAD.thumb_width / 2, CAD.thumb_radius], [greekX - CAD.greek_width / 2, CAD.letter_radius]].forEach(([x, radius]) => {
+      const tip = radius - tipDrop;
+      const rodLength = railFace - tip;
+      const rod = new THREE.CylinderGeometry(CAD.detent_rod_radius, CAD.detent_rod_radius, rodLength, 10);
+      rod.rotateZ(-Math.PI / 2);
+      rod.translate(tip + rodLength / 2, 0, -x);
+      add(detentHolder, rod, mats.detent);
+      const spring = makeSpring(detentHolder, 2.4, 5, 0.4, railFace - CAD.detent_spring_start);
+      spring.rotation.y = Math.PI / 2;
+      spring.position.set(CAD.detent_spring_start, 0, -x);
+    });
+
+    const barMidZ = CAD.lever_z[0] - CAD.drive_bar_gap - CAD.drive_bar_height / 2;
+    const bar = box(270, 5, CAD.drive_bar_height, 0, CAD.drive_bar_y, barMidZ, mats.yoke);
+    const barRestZ = bar.position.z;
+    const linkGeometry = new THREE.BoxGeometry(3, 1, 5);
+    const links = LINK_X.map((x) => { const m = add(root, linkGeometry, mats.yoke); m.userData.x = x; return m; });
+    const mainSpringHeight = () => bar.position.z - CAD.drive_bar_height / 2 - CAD.case_wall;
+    const mainSprings = MAIN_SPRING_X.map((x) => {
+      const spring = makeSpring(root, CAD.main_spring_radius - 0.8, 5, 0.8, mainSpringHeight());
+      spring.position.set(x, CAD.drive_bar_y, CAD.case_wall);
+      return spring;
+    });
+
+    const leverPivotY = (keyY) => (CAD.key_to_bar_ratio * CAD.drive_bar_y - keyY) / (CAD.key_to_bar_ratio - 1);
+    function capTexture(ch, background, foreground, rotate) {
+      const c = document.createElement("canvas");
+      c.width = c.height = 96;
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = background; ctx.fillRect(0, 0, 96, 96);
+      ctx.translate(48, 48);
+      if (rotate) ctx.rotate(-Math.PI / 2);
+      ctx.fillStyle = foreground; ctx.font = "600 52px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText(ch, 0, 3);
+      return new THREE.CanvasTexture(c);
+    }
+
+    const keys = {}, lamps = {}, socketPositions = {};
+    const pickableCaps = [];
+    const sideKey = material(COLOURS.key);
+    KEY_ROWS.forEach((row, rowIndex) => {
+      const pivotY = leverPivotY(KEY_ROW_Y[rowIndex]);
+      [...row].forEach((ch, i) => {
+        const x = ROW_X_START[rowIndex] + i * KEY_PITCH;
+        const keyY = KEY_ROW_Y[rowIndex];
+        const group = new THREE.Group();
+        group.position.set(x, keyY, 0);
+        root.add(group);
+        const stemBottom = CAD.foot_top_z;
+        const stemTop = CAD.key_cap_top_z - 6;
+        const stem = zCylinder(CAD.key_stem_radius, stemTop - stemBottom, mats.lever, group, 10);
+        stem.position.z = (stemBottom + stemTop) / 2;
+        const capGeometry = new THREE.CylinderGeometry(CAD.key_cap_radius, CAD.key_cap_radius, 6, 24);
+        const cap = new THREE.Mesh(capGeometry, [sideKey, new THREE.MeshStandardMaterial({ map: capTexture(ch, "#2b3440", "#f1f3f6", true) }), sideKey]);
+        cap.rotation.x = Math.PI / 2;
+        cap.position.z = CAD.key_cap_top_z - 3;
+        cap.userData.key = ch;
+        group.add(cap);
+        pickableCaps.push(cap);
+        const collarBottom = CAD.deck_top_z - CAD.deck_thickness - CAD.key_collar_height - 0.05;
+        const collar = zCylinder(CAD.key_collar_radius, CAD.key_collar_height, mats.lever, group, 16);
+        collar.position.z = collarBottom + CAD.key_collar_height / 2;
+        const footBridge = CAD.foot_top_z - CAD.lever_z[1] - 0.05;
+        box(CAD.lever_width + 2 * (0.05 + CAD.foot_cheek_thickness), 8, footBridge, 0, 0, CAD.foot_top_z - footBridge / 2, mats.lever, group);
+        const cheekX = CAD.lever_width / 2 + 0.05 + CAD.foot_cheek_thickness / 2;
+        [-cheekX, cheekX].forEach((cx) => box(CAD.foot_cheek_thickness, 8, CAD.foot_top_z - CAD.foot_bottom_z, cx, 0, (CAD.foot_top_z + CAD.foot_bottom_z) / 2, mats.lever, group));
+        const springBase = CAD.guide_plate_z + CAD.guide_plate_thickness;
+        const keySpringRest = collarBottom - springBase;
+        const keySpring = makeSpring(root, CAD.key_spring_radius - 0.5, 7, 0.45, keySpringRest);
+        keySpring.position.set(x, keyY, springBase);
+
+        const lever = new THREE.Group();
+        lever.position.set(x, pivotY, (CAD.lever_z[0] + CAD.lever_z[1]) / 2);
+        root.add(lever);
+        const length = pivotY - keyY + 8;
+        box(CAD.lever_width, length, CAD.lever_z[1] - CAD.lever_z[0], 0, -length / 2 + 4, 0, mats.lever, lever);
+        box(CAD.lever_width + 2, 8, CAD.lever_z[0] - CAD.case_wall, x, pivotY, (CAD.case_wall + CAD.lever_z[0]) / 2, mats.dark);
+        keys[ch] = { group, lever, pivotDistance: pivotY - keyY, spring: keySpring, springRest: keySpringRest };
+        box(6, 8, 4, x, keyY + CAD.switch_offset_y, CAD.case_wall + 2, mats.copper);
+
+        const lampY = LAMP_ROW_Y[rowIndex];
+        const lampMaterial = new THREE.MeshStandardMaterial({ color: COLOURS.lamp, emissive: 0x000000 });
+        const lamp = zCylinder(CAD.lamp_bulb_radius, CAD.lamp_bulb_length, lampMaterial, root, 16);
+        lamp.position.set(x, lampY, CAD.deck_top_z - CAD.lamp_bulb_length / 2 + 1);
+        const socket = zCylinder(CAD.lamp_socket_radius, CAD.lamp_socket_height, mats.mount, root, 18);
+        socket.position.set(x, lampY, CAD.lamp_board_z + CAD.lamp_board_thickness + CAD.lamp_socket_height / 2);
+        const label = new THREE.Mesh(new THREE.CircleGeometry(CAD.lamp_bulb_radius - 0.5, 20), new THREE.MeshBasicMaterial({ map: capTexture(ch, "#e8dcc0", "#2a1c00", false), transparent: false }));
+        label.position.set(x, lampY, CAD.deck_top_z + 1.05);
+        root.add(label);
+        lamps[ch] = { material: lampMaterial, label };
+
+        socketPositions[ch] = new THREE.Vector3(x, -0.4, PLUG_ROW_Z[rowIndex]);
+        box(9, 0.8, 5, x, -0.4, PLUG_ROW_Z[rowIndex], mats.dark);
+        box(20, 11.9, 8, x, 16, PLUG_ROW_Z[rowIndex], mats.copper);
+      });
+    });
+
+    const guideShape = polygon([[-CAD.case_width / 2 + CAD.case_wall, CAD.guide_plate_front_y], [CAD.case_width / 2 - CAD.case_wall, CAD.guide_plate_front_y], [CAD.case_width / 2 - CAD.case_wall, CAD.guide_plate_back_y], [-CAD.case_width / 2 + CAD.case_wall, CAD.guide_plate_back_y]]);
+    KEY_ROWS.forEach((row, rowIndex) => [...row].forEach((ch, i) => guideShape.holes.push(circleHole(CAD.guide_hole_radius, ROW_X_START[rowIndex] + i * KEY_PITCH, KEY_ROW_Y[rowIndex]))));
+    add(root, extrude(guideShape, CAD.guide_plate_thickness, CAD.guide_plate_z), mats.mount);
+    box(280, CAD.lamp_board_back_y - CAD.lamp_board_front_y, CAD.lamp_board_thickness, 0, (CAD.lamp_board_front_y + CAD.lamp_board_back_y) / 2, CAD.lamp_board_z + CAD.lamp_board_thickness / 2, mats.mount);
+    LAMP_POST_POSITIONS.forEach(([x, y]) => {
+      const post = zCylinder(3, CAD.lamp_board_z - CAD.case_wall, mats.dark, root, 12);
+      post.position.set(x, y, (CAD.case_wall + CAD.lamp_board_z) / 2);
+    });
+
+    const housing = new THREE.Group();
+    root.add(housing);
+    const W = CAD.case_width, D = CAD.case_depth, H = CAD.case_height, T = CAD.case_wall;
+    box(W, D, T, 0, D / 2, T / 2, glass, housing);
+    box(W, T, H, 0, T / 2, H / 2, glass, housing);
+    box(W, T, H, 0, D - T / 2, H / 2, glass, housing);
+    box(T, D, H, -W / 2 + T / 2, D / 2, H / 2, glass, housing);
+    box(T, D, H, W / 2 - T / 2, D / 2, H / 2, glass, housing);
+    const bayHalf = halfLength + 16;
+    const bayFront = 150, bayBack = D - T - 4;
+    const deckOutline = polygon([[-W / 2 + T, T], [W / 2 - T, T], [W / 2 - T, D - T], [-W / 2 + T, D - T]]);
+    const bayPath = new THREE.Path();
+    bayPath.moveTo(-bayHalf, bayFront); bayPath.lineTo(-bayHalf, bayBack); bayPath.lineTo(bayHalf, bayBack); bayPath.lineTo(bayHalf, bayFront); bayPath.closePath();
+    deckOutline.holes.push(bayPath);
+    add(housing, extrude(deckOutline, CAD.deck_thickness, CAD.deck_top_z - CAD.deck_thickness), glass);
+    box(2 * bayHalf + 6, bayBack - bayFront + 6, CAD.hump_top_z - CAD.deck_top_z, 0, (bayFront + bayBack) / 2, (CAD.deck_top_z + CAD.hump_top_z) / 2, glass, housing);
+    box(62, 22, 67, -(W / 2 - T - 40), 205, T + 33.5, mats.battery);
+
+    const cableGroup = new THREE.Group();
+    root.add(cableGroup);
+    const cableMaterial = new THREE.LineBasicMaterial({ color: COLOURS.cable });
+
+    function placeLinks(t) {
+      const bend = yokeSpin.rotation.z;
+      const c = Math.cos(bend), s = Math.sin(bend);
+      const localX = crankLocal[0] * c - crankLocal[1] * s;
+      const localY = crankLocal[0] * s + crankLocal[1] * c;
+      const crankY = CAD.axis_y + localY, crankZ = CAD.axis_z + localX;
+      const barZ = barMidZ - travelAtBar * t;
+      links.forEach((link) => {
+        const dy = crankY - CAD.drive_bar_y, dz = crankZ - barZ;
+        link.position.set(link.userData.x, CAD.drive_bar_y + dy / 2, barZ + dz / 2);
+        link.scale.y = Math.hypot(dy, dz);
+        link.rotation.x = Math.atan2(dz, dy);
+      });
+    }
+
+    const stepAngle = PITCH;
+    const travelAtBar = CAD.crank_radius * stepAngle;
+    const keyStroke = travelAtBar * CAD.key_to_bar_ratio;
+
+    let config = null;
+    let windows = [0, 0, 0, 0];
+    let currentLit = "";
+    let activeKey = "";
+    const queue = [];
+    let current = null;
+    let durationMs = 650;
+    let needsFrame = false;
+    let lastTime = 0;
+    let dirty = true;
+    const camState = { theta: 0, phi: 0, radius: 0, target: new THREE.Vector3() };
+    let camTween = null;
+
+    const setPawl = (pawl, yoke, lift, anchorArmZ) => {
+      pawl.swingRoot.rotation.z = pawlAngle - yoke;
+      pawl.hinge.rotation.z = lift / CAD.pawl_pivot_tangent;
+      const seat = pawlSpringSeat(lift);
+      pawl.spring.position.set(seat, CAD.pawl_spring_tangent, anchorArmZ);
+      pawl.spring.scale.z = CAD.spring_bar_inner_radius - seat;
+    };
+    const openAt = (notches, windowIndex) => notches.includes(letterOf(windowIndex));
+    const liftFor = (isOpen) => (isOpen ? CAD.ride_clearance : CAD.notch_depth + CAD.ride_clearance);
+
+    function applyPose(pose) {
+      greekSpin.rotation.z = -windows[0] * PITCH;
+      rotors.left.spin.rotation.z = -pose.left * PITCH;
+      rotors.middle.spin.rotation.z = -pose.middle * PITCH;
+      rotors.right.spin.rotation.z = -pose.right * PITCH;
+      yokeSpin.rotation.z = -pose.yoke;
+      setPawl(pawls[0], pose.yoke, CAD.ride_clearance, armCentreZ);
+      setPawl(pawls[1], pose.yoke, pose.pawl2, armCentreZ);
+      setPawl(pawls[2], pose.yoke, pose.pawl3, armCentreZ);
+      bar.position.z = barRestZ - travelAtBar * pose.drive;
+      mainSprings.forEach((spring) => { spring.scale.z = mainSpringHeight(); });
+      placeLinks(pose.drive);
+      Object.entries(keys).forEach(([ch, key]) => {
+        const press = ch === pose.key ? pose.keyDown : 0;
+        key.group.position.z = -keyStroke * press;
+        key.lever.rotation.x = keyStroke * press / key.pivotDistance;
+        key.spring.scale.z = key.springRest - keyStroke * press;
+      });
+      setLit(pose.lit);
+      dirty = true;
+    }
+
+    function setLit(letter) {
+      if (letter === currentLit) return;
+      if (lamps[currentLit]) { lamps[currentLit].material.emissive.setHex(0x000000); lamps[currentLit].label.material.color.setHex(0xffffff); }
+      if (lamps[letter]) { lamps[letter].material.emissive.setHex(COLOURS.lit); lamps[letter].label.material.color.setHex(0xffc861); }
+      currentLit = letter;
+    }
+
+    function restingPose(lit) {
+      return {
+        left: windows[1], middle: windows[2], right: windows[3], yoke: 0, drive: 0, key: "", keyDown: 0, lit,
+        pawl2: config ? liftFor(openAt(config.right, windows[3])) : CAD.notch_depth,
+        pawl3: config ? liftFor(openAt(config.middle, windows[2])) : CAD.notch_depth,
+      };
+    }
+
+    function reportPawls() {
+      if (!config || !onPress.pawls) return;
+      onPress.pawls({ second: openAt(config.right, windows[3]), third: openAt(config.middle, windows[2]) });
+    }
+
+    function poseDuring(item, t) {
+      const forward = ease(Math.min(t / LEFT_STROKE_FRACTION, 1));
+      const back = t <= CONTACT_END_FRACTION ? 0 : ease((t - CONTACT_END_FRACTION) / (1 - CONTACT_END_FRACTION));
+      const stroke = forward - back;
+      const delta = (i) => ((item.to[i] - item.from[i] + 26) % 26) * forward;
+      const startLift2 = liftFor(openAt(config.right, item.from[3]));
+      const endLift2 = liftFor(openAt(config.right, item.to[3]));
+      const startLift3 = liftFor(openAt(config.middle, item.from[2]));
+      const endLift3 = liftFor(openAt(config.middle, item.to[2]));
+      return {
+        left: item.from[1] + delta(1), middle: item.from[2] + delta(2), right: item.from[3] + delta(3),
+        yoke: stroke * stepAngle, drive: stroke, key: item.input, keyDown: stroke,
+        pawl2: startLift2 + (endLift2 - startLift2) * back,
+        pawl3: startLift3 + (endLift3 - startLift3) * back,
+        lit: t >= LEFT_STROKE_FRACTION ? item.output : currentLit === item.output ? item.output : "",
+      };
+    }
+
+    function frame(now) {
+      needsFrame = false;
+      const elapsed = Math.min(now - lastTime, 80);
+      lastTime = now;
+      if (!current && queue.length) { current = { item: queue.shift(), t: 0 }; }
+      if (current) {
+        const rushed = queue.length > MAX_QUEUE_BEFORE_RUSH ? durationMs / 4 : durationMs;
+        current.t += reducedMotion ? 1 : elapsed / rushed;
+        if (current.t >= 1) {
+          windows = current.item.to.slice();
+          applyPose(restingPose(current.item.output));
+          reportPawls();
+          if (onPress.done) onPress.done(current.item, queue.length);
+          current = null;
+        } else {
+          applyPose(poseDuring(current.item, current.t));
+        }
+        requestFrame();
+      }
+      if (camTween) {
+        camTween.t = Math.min(camTween.t + (reducedMotion ? 1 : elapsed / 420), 1);
+        const k = ease(camTween.t);
+        camState.theta = camTween.from.theta + (camTween.to.theta - camTween.from.theta) * k;
+        camState.phi = camTween.from.phi + (camTween.to.phi - camTween.from.phi) * k;
+        camState.radius = camTween.from.radius + (camTween.to.radius - camTween.from.radius) * k;
+        camState.target.lerpVectors(camTween.from.target, camTween.to.target, k);
+        if (camTween.t >= 1) camTween = null;
+        dirty = true;
+        requestFrame();
+      }
+      if (dirty) {
+        const { theta, phi, radius, target } = camState;
+        camera.position.set(target.x + radius * Math.sin(phi) * Math.cos(theta), target.y + radius * Math.sin(phi) * Math.sin(theta), target.z + radius * Math.cos(phi));
+        camera.lookAt(target);
+        renderer.render(scene, camera);
+        dirty = false;
+      }
+    }
+
+    function requestFrame() {
+      if (needsFrame) return;
+      needsFrame = true;
+      requestAnimationFrame(frame);
+    }
+
+    function camFromFace(name) {
+      const [position, target] = FACES[name];
+      const offset = new THREE.Vector3(...position).sub(new THREE.Vector3(...target));
+      const radius = offset.length();
+      return { theta: Math.atan2(offset.y, offset.x), phi: Math.acos(offset.z / radius), radius, target: new THREE.Vector3(...target) };
+    }
+
+    function setView(name, instant) {
+      const destination = camFromFace(name);
+      const delta = ((destination.theta - camState.theta + Math.PI) % TAU + TAU) % TAU - Math.PI;
+      destination.theta = camState.theta + delta;
+      if (instant) { Object.assign(camState, destination); dirty = true; requestFrame(); return; }
+      camTween = { t: 0, from: { theta: camState.theta, phi: camState.phi, radius: camState.radius, target: camState.target.clone() }, to: destination };
+      lastTime = performance.now();
+      requestFrame();
+    }
+
+    function resize() {
+      const rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      renderer.setSize(rect.width, rect.height, false);
+      camera.aspect = rect.width / rect.height;
+      camera.updateProjectionMatrix();
+      dirty = true;
+      requestFrame();
+    }
+    new ResizeObserver(resize).observe(canvas);
+
+    const raycaster = new THREE.Raycaster();
+    const pointerStart = { x: 0, y: 0, moved: false, active: false, lastX: 0, lastY: 0 };
+    const CLICK_TOLERANCE = 5;
+
+    canvas.addEventListener("pointerdown", (e) => {
+      Object.assign(pointerStart, { x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, moved: false, active: true });
+      canvas.setPointerCapture(e.pointerId);
+    });
+    canvas.addEventListener("pointermove", (e) => {
+      if (!pointerStart.active) return;
+      if (Math.hypot(e.clientX - pointerStart.x, e.clientY - pointerStart.y) > CLICK_TOLERANCE) pointerStart.moved = true;
+      if (!pointerStart.moved) return;
+      camTween = null;
+      camState.theta -= (e.clientX - pointerStart.lastX) * 0.007;
+      if (e.pointerType === "mouse") camState.phi = Math.min(3.0, Math.max(0.12, camState.phi - (e.clientY - pointerStart.lastY) * 0.006));
+      pointerStart.lastX = e.clientX; pointerStart.lastY = e.clientY;
+      dirty = true;
+      requestFrame();
+    });
+    canvas.addEventListener("pointerup", (e) => {
+      pointerStart.active = false;
+      if (pointerStart.moved) return;
+      const rect = canvas.getBoundingClientRect();
+      const ndc = new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+      raycaster.setFromCamera(ndc, camera);
+      const slotTargets = [];
+      [rotors.right, rotors.middle].forEach((r) => r.notchGroup.traverse((o) => { if (o.userData.slot) slotTargets.push(o); }));
+      const hits = raycaster.intersectObjects([...pickableCaps, ...slotTargets], false);
+      const axisPoint = new THREE.Vector3();
+      for (const hit of hits) {
+        if (hit.object.userData.key) { onKey(hit.object.userData.key); return; }
+        axisPoint.set(hit.point.x, CAD.axis_y, CAD.axis_z);
+        const outward = hit.point.clone().sub(axisPoint);
+        if (outward.dot(camera.position.clone().sub(hit.point)) > 0) { onToggleNotch(hit.object.userData.slot); return; }
+      }
+    });
+
+    setView("machine", true);
+    resize();
+
+    return {
+      configure(next) {
+        config = next;
+        const stockOf = (name) => M4Engine.ROTORS[name].notches;
+        const cutFor = (name, open) => [...new Set(slotLetters(name, stockOf(name)) + open)].sort().join("");
+        rebuildNotches(rotors.right, cutFor(next.rotors[3], next.right), next.right);
+        rebuildNotches(rotors.middle, cutFor(next.rotors[2], next.middle), next.middle);
+        const leftOpen = stockOf(next.rotors[1]);
+        rebuildNotches(rotors.left, cutFor(next.rotors[1], leftOpen), leftOpen);
+        while (cableGroup.children.length) { const c = cableGroup.children.pop(); c.geometry.dispose(); }
+        next.plugs.toUpperCase().split(/\s+/).filter(Boolean).forEach((pair) => {
+          const a = socketPositions[pair[0]], b = socketPositions[pair[1]];
+          if (!a || !b) return;
+          const mid = a.clone().lerp(b, 0.5);
+          mid.y -= 30; mid.z -= 26;
+          const curve = new THREE.QuadraticBezierCurve3(a, mid, b);
+          cableGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(curve.getPoints(24)), cableMaterial));
+        });
+        dirty = true;
+      },
+      snap(nextWindows, lit) {
+        queue.length = 0;
+        current = null;
+        windows = nextWindows.slice();
+        applyPose(restingPose(lit));
+        reportPawls();
+        requestFrame();
+      },
+      press(item) {
+        queue.push(item);
+        lastTime = performance.now();
+        requestFrame();
+      },
+      setDuration(ms) { durationMs = ms; },
+      setView,
+      zoom(factor) { camTween = null; camState.radius = Math.min(1600, Math.max(120, camState.radius * factor)); dirty = true; requestFrame(); },
+      showCase(visible) { housing.visible = visible; dirty = true; requestFrame(); },
+      showPlates(visible) { Object.values(rotors).forEach((r) => { r.plate.visible = visible; }); dirty = true; requestFrame(); },
+      get busy() { return Boolean(current || queue.length); },
+    };
+  }
+
+  return { create, slotLetters, CAD };
+})();
+</script>
+
+<script>
+(function () {
+  const E = M4Engine;
+  const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+  const SLOTS = ["Gresk", "Venstre", "Midt", "Høyre"];
+  const KEY_ROWS = ["QWERTZUIO", "ASDFGHJK", "PYXCVBNML"];
+  const NOTCH_CHIPS = [["Original", "stock"], ["3", 3], ["5", 5], ["7", 7], ["9", 9], ["11", 11], ["Tøm", 0]];
+  const FULL_PERIOD = 16900;
+  const TIMELINE_LENGTH = 52;
+  const SAMPLE = "VAERVARSELXNORDSJOENXVINDSTYRKEFIREXSIKTGODXKLOKKENULLSEKSNULLNULL";
+  const U264 = {
+    rotors: ["Beta", "II", "IV", "I"], reflector: "B", rings: ["A", "A", "A", "V"], start: ["V", "J", "N", "A"],
+    plugs: "AT BL DF GJ HM NW OP QY RZ VX", right: "Q", middle: "J",
+    text: "NCZWVUSXPNYMINHZXMQXSFWXWLKJAHSHNMCOCCAKUQPMKCSMHKSEINJUSBLKIOSXCKUBHMLLXCSJUSRRDVKOHULXWCCBGVLIYXEOAHXRHKKFVDREWEZLXOBAFGYUJQUKGRTVUKAMEURBVEKSUHHVOYHABCJWMAKLFKLMYFVNRIZRVVRTKOFDANJMOLBGFFLEOPRGTFLVRHOWOPBEKVWMUQFMPWPARMFHAGKXIIBG",
+  };
+  const initialState = () => ({
+    rotors: ["Beta", "I", "II", "III"], reflector: "B", rings: ["A", "A", "A", "A"], start: ["A", "A", "A", "A"],
+    plugs: "AT BL DF GJ", right: "ADHLPTW", middle: "E", text: SAMPLE,
+  });
+
+  let state = initialState();
+  let validPlugs = state.plugs;
+  const analysisCache = new Map();
+  const $ = (id) => document.getElementById(id);
+  const number = (v, digits = 0) => v.toLocaleString("nb-NO", { maximumFractionDigits: digits, minimumFractionDigits: digits });
+  const percent = (v) => `${number(v * 100, 1)} %`;
+  const normalizeNotches = (text) => [...new Set(text.toUpperCase().replace(/[^A-Z]/g, ""))].sort().join("");
+  const cleanText = (text) => text.toUpperCase().replace(/Æ/g, "AE").replace(/Ø/g, "OE").replace(/Å/g, "AA").replace(/[^A-Z]/g, "");
+  const stockNotches = (rotor) => E.ROTORS[rotor].notches;
+  const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+
+  function analysisFor(right, middle) {
+    const key = `${right}|${middle}`;
+    if (!analysisCache.has(key)) analysisCache.set(key, E.analyze(right, middle));
+    return analysisCache.get(key);
+  }
+
+  function changeRotors(mutate) {
+    const rightWasStock = state.right === stockNotches(state.rotors[3]);
+    const middleWasStock = state.middle === stockNotches(state.rotors[2]);
+    mutate(state.rotors);
+    if (rightWasStock) state.right = stockNotches(state.rotors[3]);
+    if (middleWasStock) state.middle = stockNotches(state.rotors[2]);
+    render();
+  }
+
+  const rotorUi = [];
+  function buildRotors() {
+    SLOTS.forEach((name, slot) => {
+      const wrap = document.createElement("div");
+      wrap.className = "rotor";
+      const options = (slot === 0 ? Object.keys(E.GREEK) : Object.keys(E.ROTORS)).map((v) => `<option value="${v}">${v}</option>`).join("");
+      const ringOptions = [...ALPHABET].map((v) => `<option value="${v}">${v}</option>`).join("");
+      wrap.innerHTML = `
+        <div class="rotor-name">${name}</div>
+        <div class="window" data-role="window"></div>
+        <div class="stepper">
+          <button type="button" data-role="down" aria-label="Forrige startbokstav for ${name.toLowerCase()} rotor">−</button>
+          <button type="button" data-role="up" aria-label="Neste startbokstav for ${name.toLowerCase()} rotor">+</button>
+        </div>
+        <div class="start-line">Start <b data-role="start"></b></div>
+        <label for="rotor-${slot}">Rotor<select id="rotor-${slot}" data-role="rotor">${options}</select></label>
+        <label for="ring-${slot}">Ring<select id="ring-${slot}" data-role="ring">${ringOptions}</select></label>`;
+      const part = (role) => wrap.querySelector(`[data-role="${role}"]`);
+      const shiftStart = (delta) => {
+        state.start[slot] = E.letter((E.nums(state.start[slot])[0] + delta + 26) % 26);
+        render();
+      };
+      part("up").addEventListener("click", () => shiftStart(1));
+      part("down").addEventListener("click", () => shiftStart(-1));
+      part("ring").addEventListener("change", (e) => { state.rings[slot] = e.target.value; render(); });
+      part("rotor").addEventListener("change", (e) => {
+        const chosen = e.target.value;
+        changeRotors((rotors) => {
+          const other = rotors.indexOf(chosen);
+          if (other !== -1) rotors[other] = rotors[slot];
+          rotors[slot] = chosen;
+        });
+      });
+      $("rotors").appendChild(wrap);
+      rotorUi.push({ window: part("window"), start: part("start"), rotor: part("rotor"), ring: part("ring") });
+    });
+  }
+
+  function buildBoards() {
+    KEY_ROWS.forEach((row) => {
+      const lamps = document.createElement("div");
+      lamps.className = "board-row lamps";
+      const keys = document.createElement("div");
+      keys.className = "board-row";
+      [...row].forEach((ch) => {
+        const lamp = document.createElement("div");
+        lamp.className = "lamp";
+        lamp.dataset.letter = ch;
+        lamp.textContent = ch;
+        lamps.appendChild(lamp);
+        const key = document.createElement("button");
+        key.type = "button";
+        key.className = "key";
+        key.dataset.letter = ch;
+        key.textContent = ch;
+        key.addEventListener("click", () => appendLetter(ch));
+        keys.appendChild(key);
+      });
+      $("lamps").appendChild(lamps);
+      $("keys").appendChild(keys);
+    });
+  }
+
+  const ringUi = {};
+  function buildRing(field, title, slot) {
+    const wrap = document.createElement("div");
+    wrap.className = "ring-editor";
+    const letters = [...ALPHABET].map((ch, i) => `
+      <g class="ring-letter" data-letter="${ch}" role="button" tabindex="0" transform="rotate(${(i * 360) / 26} 150 150)">
+        <rect class="ring-cut" x="143" y="7" width="14" height="17"></rect>
+        <circle cx="150" cy="46" r="13"></circle>
+        <text x="150" y="50.5">${ch}</text>
+      </g>`).join("");
+    const chips = NOTCH_CHIPS.map(([label, value]) => `<button type="button" data-chip="${value}">${label}</button>`).join("");
+    wrap.innerHTML = `
+      <h3>${title}</h3>
+      <svg viewBox="0 0 300 300" role="group" aria-label="Hakkring for ${title.toLowerCase()}">
+        <g class="ring-spin">
+          <circle class="ring-rim" cx="150" cy="150" r="134"></circle>
+          ${letters}
+        </g>
+        <polygon class="pawl" points="142,0 158,0 150,17"></polygon>
+        <text class="ring-center big" x="150" y="150" data-role="current"></text>
+        <text class="ring-center note" x="150" y="176" data-role="count"></text>
+        <text class="ring-center note" x="150" y="194" data-role="next"></text>
+      </svg>
+      <label for="notch-${field}">Hakk (vindusbokstaver)
+        <input id="notch-${field}" class="letters" type="text" autocomplete="off" spellcheck="false">
+      </label>
+      <div class="chips">${chips}</div>`;
+    const input = wrap.querySelector("input");
+    const groups = [...wrap.querySelectorAll(".ring-letter")];
+    const toggle = (ch) => {
+      const current = new Set(state[field]);
+      if (current.has(ch)) current.delete(ch); else current.add(ch);
+      state[field] = [...current].sort().join("");
+      render();
+    };
+    groups.forEach((g) => {
+      g.addEventListener("click", () => toggle(g.dataset.letter));
+      g.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); toggle(g.dataset.letter); }
+      });
+    });
+    input.addEventListener("input", () => { state[field] = normalizeNotches(input.value); render(); });
+    input.addEventListener("blur", () => { input.value = state[field]; });
+    wrap.querySelectorAll("[data-chip]").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        const value = chip.dataset.chip;
+        state[field] = value === "stock" ? stockNotches(state.rotors[slot]) : E.evenNotches(Number(value));
+        render();
+      });
+    });
+    $("rings").appendChild(wrap);
+    ringUi[field] = {
+      slot, input, groups,
+      spin: wrap.querySelector(".ring-spin"),
+      current: wrap.querySelector('[data-role="current"]'),
+      count: wrap.querySelector('[data-role="count"]'),
+      next: wrap.querySelector('[data-role="next"]'),
+      chips: [...wrap.querySelectorAll("[data-chip]")],
+      angle: 0,
+    };
+  }
+
+  function renderRing(field, position) {
+    const ui = ringUi[field];
+    const notches = state[field];
+    const target = (-position * 360) / 26;
+    const delta = ((target - ui.angle) % 360 + 540) % 360 - 180;
+    ui.angle += delta;
+    ui.spin.style.transform = `rotate(${ui.angle}deg)`;
+    ui.groups.forEach((g) => {
+      const on = notches.includes(g.dataset.letter);
+      g.classList.toggle("on", on);
+      g.setAttribute("aria-pressed", String(on));
+      g.setAttribute("aria-label", `Hakk ved ${g.dataset.letter}`);
+    });
+    ui.current.textContent = E.letter(position);
+    ui.count.textContent = `${notches.length} hakk`;
+    if (!notches.length) {
+      ui.next.textContent = "Ingen overføring";
+    } else {
+      const distance = Math.min(...E.nums(notches).map((n) => (n - position + 26) % 26));
+      ui.next.textContent = distance === 0 ? "Overføring neste trykk" : `Overføring om ${distance + 1} trykk`;
+    }
+    if (document.activeElement !== ui.input) ui.input.value = notches;
+    ui.chips.forEach((chip) => {
+      const value = chip.dataset.chip;
+      const pattern = value === "stock" ? stockNotches(state.rotors[ui.slot]) : E.evenNotches(Number(value));
+      chip.classList.toggle("active", pattern === notches);
+    });
+  }
+
+  function renderVerdict(current, stock) {
+    const pills = [];
+    const n = state.right.length, k = state.middle.length;
+    if (current.periodMain >= FULL_PERIOD) pills.push(["good", "Full syklus"]);
+    else if (current.periodMain >= FULL_PERIOD / 2) pills.push(["warn", "Kortere syklus"]);
+    else pills.push(["bad", "Kort syklus"]);
+    if (n === 0 && k === 0) pills.push(["bad", "Bare høyre rotor går"]);
+    if (current.minGap === 1) pills.push(["bad", "Hakk side om side"]);
+    else if (current.minGap === 2) pills.push(["warn", "Trangt: 2 posisjoners avstand"]);
+    else if (current.minGap < 26) pills.push(["plain", `${current.minGap} posisjoners avstand`]);
+    $("pills").innerHTML = pills.map(([kind, label]) => `<span class="pill ${kind}">${label}</span>`).join("");
+    $("verdict-text").textContent =
+      `Maskinen gjentar seg etter ${number(current.periodMain)} trykk, mot ${number(stock.periodMain)} med originalhakk. ` +
+      `Midtrotoren flytter seg i snitt for hvert ${number(current.pressesPerMiddleMove, 1)} trykk, mot ${number(stock.pressesPerMiddleMove, 1)} med originalhakk.`;
+
+    const driven = 26 - k;
+    const common = n > 0 ? gcd(n, driven) : 0;
+    const revolutions = n > 0 ? n / common : 0;
+    const formula = n > 0 && k > 0 ? ((26 * driven) / common) * 26 / gcd(k * revolutions, 26) : null;
+    if (formula === current.periodMain && current.minGap >= 2) {
+      $("why").textContent =
+        `For hvert omløp får midtrotoren ${k} gratis trinn fra dobbeltsteg, så høyre rotor må drive de andre ${driven}. ` +
+        `${n} hakk og ${driven} har største felles faktor ${common}. Det gir ${number((26 * driven) / common)} trykk for midt og høyre, ` +
+        `og ${number(current.periodMain)} med venstre rotor. Velg et antall hakk uten felles faktor med ${driven} for å beholde full lengde.`;
+    } else {
+      $("why").textContent = "Med dette mønsteret gjelder ikke den enkle formelen, for eksempel fordi hakk side om side kan oppheve dobbeltsteget eller en ring mangler hakk. Tallet kommer direkte fra simuleringen av alle 17 576 stillinger.";
+    }
+  }
+
+  function renderStats(current, stock) {
+    const rows = [
+      ["Syklus", number(current.periodMain), number(stock.periodMain)],
+      ["Syklus for midt og høyre", number(current.pairPeriod), number(stock.pairPeriod)],
+      ["Trykk per midtbevegelse", number(current.pressesPerMiddleMove, 2), number(stock.pressesPerMiddleMove, 2)],
+      ["Lengst midtrotoren står i ro (trykk)", number(current.longestMiddleStill), number(stock.longestMiddleStill)],
+      ["Dobbeltsteg per 1000 trykk", number(current.doublePer1000, 1), number(stock.doublePer1000, 1)],
+      ["Midtrotor i ro over 12 bokstaver", percent(current.cribStill[12]), percent(stock.cribStill[12])],
+      ["Midtrotor i ro over 20 bokstaver", percent(current.cribStill[20]), percent(stock.cribStill[20])],
+      ["Midtrotor i ro over 30 bokstaver", percent(current.cribStill[30]), percent(stock.cribStill[30])],
+    ];
+    $("stats").innerHTML = rows.map((r) => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join("");
+  }
+
+  function renderTimeline(positions) {
+    const rows = E.timeline(positions, state.right, state.middle, TIMELINE_LENGTH);
+    const tracks = [
+      ["Høyre står på hakk", (c) => (c.trigger ? "move" : "")],
+      ["Midtrotoren flytter seg", (c) => (c.double ? "double" : c.middleMoves ? "move" : "")],
+      ["Venstre rotor flytter seg", (c) => (c.leftMoves ? "double" : "")],
+    ];
+    const axis = [13, 26, 39, 52].map((x) => `<span style="left:${((x - 0.5) / TIMELINE_LENGTH) * 100}%">${x}</span>`).join("");
+    const middleMoves = rows.filter((c) => c.middleMoves).length;
+    const doubles = rows.filter((c) => c.double).length;
+    $("timeline").innerHTML =
+      tracks.map(([label, cls]) => `
+        <div class="track-row">
+          <div class="small">${label}</div>
+          <div class="track">${rows.map((c) => `<div class="cell ${cls(c)}"></div>`).join("")}</div>
+        </div>`).join("") + `<div class="axis" aria-hidden="true">${axis}</div>`;
+    $("timeline").setAttribute("role", "img");
+    $("timeline").setAttribute("aria-label", `Midtrotoren flytter seg ${middleMoves} ganger og dobbeltsteger ${doubles} ganger de neste ${TIMELINE_LENGTH} trykkene.`);
+  }
+
+  const PRESETS = [
+    ["Original I–V", "Q", "E"],
+    ["Original VI–VIII", "MZ", "MZ"],
+    ["To hakk side om side", "AB", "E"],
+    ...[3, 5, 7, 9, 11, 13].map((n) => [`${n} hakk på høyre`, E.evenNotches(n), "E"]),
+    ...[3, 5, 7, 9, 11].map((n) => [`${n} hakk på høyre og midt`, E.evenNotches(n), E.evenNotches(n)]),
+  ];
+
+  function buildPresets() {
+    $("presets").innerHTML = PRESETS.map(([label, right, middle], i) => {
+      const s = analysisFor(right, middle);
+      return `<tr data-preset="${i}">
+        <td>${label}</td><td class="mono">${right}</td><td class="mono">${middle}</td>
+        <td>${number(s.periodMain)}</td><td>${number(s.pressesPerMiddleMove, 2)}</td>
+        <td>${number(s.doublePer1000, 1)}</td><td>${s.minGap === 26 ? "–" : s.minGap}</td>
+        <td><button type="button" aria-label="Bruk ${label}">Bruk</button></td></tr>`;
+    }).join("");
+    $("presets").querySelectorAll("tr").forEach((row) => {
+      row.querySelector("button").addEventListener("click", () => {
+        const [, right, middle] = PRESETS[Number(row.dataset.preset)];
+        state.right = right;
+        state.middle = middle;
+        render();
+      });
+    });
+  }
+
+  function render() {
+    const parsed = E.parsePlugs(state.plugs);
+    $("plugs-error").hidden = !parsed.error;
+    if (parsed.error) $("plugs-error").textContent = `${parsed.error} Bruker siste gyldige plugbrett så lenge.`;
+    else validPlugs = state.plugs;
+
+    const stock = { right: stockNotches(state.rotors[3]), middle: stockNotches(state.rotors[2]) };
+    const config = {
+      rotors: state.rotors, reflector: state.reflector, rings: state.rings.join(""),
+      start: state.start.join(""), plugs: validPlugs, right: state.right, middle: state.middle,
+    };
+    const letters = cleanText(state.text);
+    const result = E.encrypt(config, letters);
+    const stockResult = E.encrypt({ ...config, ...stock }, letters);
+
+    rotorUi.forEach((ui, slot) => {
+      ui.window.textContent = E.letter(result.positions[slot]);
+      ui.start.textContent = state.start[slot];
+      ui.rotor.value = state.rotors[slot];
+      ui.ring.value = state.rings[slot];
+    });
+    $("reflector").value = state.reflector;
+    if (document.activeElement !== $("plugs")) $("plugs").value = state.plugs;
+    if ($("text").value !== state.text) $("text").value = state.text;
+
+    const lastInput = letters.slice(-1), lastOutput = result.output.slice(-1);
+    document.querySelectorAll(".lamp").forEach((el) => el.classList.toggle("lit", el.dataset.letter === lastOutput));
+    document.querySelectorAll(".key").forEach((el) => el.classList.toggle("pressed", el.dataset.letter === lastInput));
+
+    let differing = 0, first = -1, html = "";
+    for (let i = 0; i < result.output.length; i++) {
+      const differs = result.output[i] !== stockResult.output[i];
+      if (differs) { differing++; if (first === -1) first = i; }
+      if (i && i % 5 === 0) html += " ";
+      html += differs ? `<span class="diff">${result.output[i]}</span>` : result.output[i];
+    }
+    $("output").innerHTML = html || '<span class="small">Skriv noe for å se utdata her.</span>';
+    $("diff-summary").textContent = differing
+      ? `${number(differing)} av ${number(letters.length)} bokstaver er markert fordi de blir annerledes enn med originalhakk. Første avvik er bokstav ${number(first + 1)}.`
+      : letters.length ? "Utdata er identisk med originalhakk for denne teksten." : "";
+
+    renderRing("right", result.positions[3]);
+    renderRing("middle", result.positions[2]);
+
+    const current = analysisFor(state.right, state.middle);
+    const original = analysisFor(stock.right, stock.middle);
+    renderVerdict(current, original);
+    renderStats(current, original);
+    renderTimeline(result.positions);
+    $("presets").querySelectorAll("tr").forEach((row) => {
+      const [, right, middle] = PRESETS[Number(row.dataset.preset)];
+      row.classList.toggle("current", right === state.right && middle === state.middle);
+    });
+    $("copy-status").textContent = "";
+    syncScene(config, letters, result);
+  }
+
+  let machine = null;
+  let previousLetters = null;
+  let previousConfigKey = "";
+  let playing = false;
+
+  function describeMovement(item) {
+    const moved = (i) => item.from[i] !== item.to[i];
+    if (moved(1)) return `${item.input} → ${item.output}. Dobbeltsteg: venstre, midt og høyre flyttet seg.`;
+    if (moved(2)) return `${item.input} → ${item.output}. Midt og høyre flyttet seg.`;
+    return `${item.input} → ${item.output}. Bare høyre flyttet seg.`;
+  }
+
+  function setPlaying(active) {
+    playing = active;
+    $("play").disabled = active;
+    $("stop").disabled = !active;
+  }
+
+  function currentMachineConfig() {
+    return {
+      rotors: state.rotors, reflector: state.reflector, rings: state.rings.join(""),
+      start: state.start.join(""), plugs: validPlugs, right: state.right, middle: state.middle,
+    };
+  }
+
+  function syncScene(config, letters, result) {
+    if (!machine) return;
+    const configKey = JSON.stringify(config);
+    const isSinglePress = configKey === previousConfigKey && previousLetters !== null
+      && letters.length === previousLetters.length + 1 && letters.startsWith(previousLetters);
+    if (isSinglePress) {
+      const from = E.encrypt(config, previousLetters).positions;
+      machine.press({ from, to: result.positions, input: letters.slice(-1), output: result.output.slice(-1) });
+    } else {
+      if (playing) setPlaying(false);
+      machine.configure(config);
+      machine.snap(result.positions, result.output.slice(-1));
+      $("scene-status").textContent = "";
+    }
+    previousLetters = letters;
+    previousConfigKey = configKey;
+  }
+
+  function playText() {
+    const letters = cleanText(state.text);
+    if (!machine || !letters) return;
+    const config = currentMachineConfig();
+    machine.snap(E.encrypt(config, "").positions, "");
+    setPlaying(true);
+    let from = E.encrypt(config, "").positions;
+    for (let i = 1; i <= letters.length; i++) {
+      const step = E.encrypt(config, letters.slice(0, i));
+      machine.press({ from, to: step.positions, input: letters[i - 1], output: step.output[i - 1] });
+      from = step.positions;
+    }
+  }
+
+  function stopPlayback() {
+    setPlaying(false);
+    const letters = cleanText(state.text);
+    const config = currentMachineConfig();
+    const result = E.encrypt(config, letters);
+    machine.snap(result.positions, result.output.slice(-1));
+    $("scene-status").textContent = "";
+  }
+
+  function renderPawlStates({ second, third }) {
+    const row = (label, value) => `<div><span>${label}</span><b>${value}</b></div>`;
+    $("pawl-states").innerHTML = row("Pal 1 (høyre)", "Alltid inne") + row("Pal 2 (midt)", second ? "Nede i hakk" : "På felgen") + row("Pal 3 (venstre)", third ? "Nede i hakk" : "På felgen");
+  }
+
+  function startScene() {
+    if (!window.M4Scene || !window.THREE) { $("scene").hidden = true; $("scene-fallback").hidden = false; return; }
+    machine = M4Scene.create({
+      canvas: $("scene"),
+      onKey: appendLetter,
+      onToggleNotch: ({ field, letter }) => {
+        const current = new Set(state[field]);
+        if (current.has(letter)) current.delete(letter); else current.add(letter);
+        state[field] = [...current].sort().join("");
+        render();
+      },
+      onPress: {
+        pawls: renderPawlStates,
+        done: (item, remaining) => {
+          $("scene-status").textContent = describeMovement(item);
+          if (playing && remaining === 0) setPlaying(false);
+        },
+      },
+    });
+    if (!machine) { $("scene").hidden = true; $("scene-fallback").hidden = false; return; }
+    document.querySelectorAll("[data-view]").forEach((button) => button.addEventListener("click", () => machine.setView(button.dataset.view)));
+    $("zoom-in").addEventListener("click", () => machine.zoom(0.82));
+    $("zoom-out").addEventListener("click", () => machine.zoom(1.22));
+    $("play").addEventListener("click", playText);
+    $("stop").addEventListener("click", stopPlayback);
+    $("speed").addEventListener("change", (e) => machine.setDuration(Number(e.target.value)));
+    $("show-case").addEventListener("change", (e) => machine.showCase(e.target.checked));
+    $("show-plates").addEventListener("change", (e) => machine.showPlates(e.target.checked));
+  }
+
+  function appendLetter(ch) {
+    state.text += ch;
+    render();
+  }
+
+  function removeLast() {
+    state.text = state.text.slice(0, -1);
+    render();
+  }
+
+  function bindControls() {
+    $("reflector").addEventListener("change", (e) => { state.reflector = e.target.value; render(); });
+    $("plugs").addEventListener("input", (e) => { state.plugs = e.target.value; render(); });
+    $("text").addEventListener("input", (e) => { state.text = e.target.value; render(); });
+    $("backspace").addEventListener("click", removeLast);
+    $("clear").addEventListener("click", () => { state.text = ""; render(); });
+    $("reset").addEventListener("click", () => { state = initialState(); render(); });
+    $("load-u264").addEventListener("click", () => {
+      state = { ...U264, rotors: [...U264.rotors], rings: [...U264.rings], start: [...U264.start] };
+      render();
+    });
+    $("swap").addEventListener("click", () => { state.text = $("output").textContent.replace(/\s/g, ""); render(); });
+    $("copy").addEventListener("click", () => {
+      const text = $("output").textContent;
+      const selectOutput = () => {
+        const range = document.createRange();
+        range.selectNodeContents($("output"));
+        const selection = window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+        $("copy-status").textContent = "Teksten er merket. Trykk Ctrl+C for å kopiere.";
+      };
+      if (!navigator.clipboard) { selectOutput(); return; }
+      navigator.clipboard.writeText(text).then(() => { $("copy-status").textContent = "Kopiert"; }, selectOutput);
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.target.matches("input, textarea, select")) return;
+      if (/^[a-zA-Z]$/.test(e.key)) { e.preventDefault(); appendLetter(e.key.toUpperCase()); }
+      else if (e.key === "Backspace") { e.preventDefault(); removeLast(); }
+    });
+  }
+
+  buildRotors();
+  buildBoards();
+  buildRing("right", "Høyre rotor", 3);
+  buildRing("middle", "Midtrotor", 2);
+  buildPresets();
+  bindControls();
+  startScene();
+  render();
+})();
+</script>
+
+</body>
+</html>
