@@ -1,0 +1,16 @@
+services:
+  relay:
+    environment:
+      RELAY_CLIENT_ADDRESS_HEADER: ""
+    networks:
+      - lan
+    ports:
+      - "${RELAY_LAN_PORT:?Set the port for LAN testing}:8080"
+
+  cloudflared:
+    profiles:
+      - tunnel
+
+networks:
+  lan:
+    driver: bridge

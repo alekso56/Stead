@@ -1,0 +1,30 @@
+<Window x:Class="Rmb.Host.App.Views.FirstRunCancelDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:presentation="clr-namespace:Rmb.Host.Presentation;assembly=Rmb.Host.Presentation"
+        x:ClassModifier="internal"
+        Title="{x:Static presentation:FirstRunViewModel.CancelTitle}"
+        ResizeMode="NoResize" SizeToContent="WidthAndHeight" WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False" UseLayoutRounding="True" KeyboardNavigation.TabNavigation="Cycle"
+        WindowStyle="None" AllowsTransparency="True" Background="{DynamicResource TransparentBrush}"
+        Foreground="{DynamicResource OnSurface}" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14">
+    <Border Width="460" Style="{DynamicResource DialogCard}">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <TextBlock Text="{x:Static presentation:FirstRunViewModel.CancelTitle}" Style="{DynamicResource Heading}" />
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Focusable="False" Margin="0,16,0,24">
+                <TextBlock Text="{x:Static presentation:FirstRunViewModel.CancelMessage}" Style="{DynamicResource SupportingText}" />
+            </ScrollViewer>
+            <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="{x:Static presentation:FirstRunViewModel.CloseAppText}"
+                        Style="{DynamicResource TextButton}" Click="CloseApp" Margin="0,0,8,0" />
+                <Button x:Name="KeepButton" Content="{x:Static presentation:FirstRunViewModel.KeepSettingUpText}"
+                        Style="{DynamicResource FilledButton}" IsDefault="True" IsCancel="True" />
+            </StackPanel>
+        </Grid>
+    </Border>
+</Window>

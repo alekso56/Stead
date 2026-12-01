@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <UseWPF>true</UseWPF>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <Using Include="Xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Rmb.Host.App\Rmb.Host.App.csproj" />
+    <ProjectReference Include="..\..\src\Rmb.Bridge.Tray\Rmb.Bridge.Tray.csproj" />
+    <ProjectReference Include="..\..\src\Rmb.Ui.Theme\Rmb.Ui.Theme.csproj" />
+  </ItemGroup>
+</Project>

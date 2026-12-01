@@ -1,0 +1,35 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Rmb.Bridge/Rmb.Bridge.csproj" />
+    <Project Path="src/Rmb.Bridge.App/Rmb.Bridge.App.csproj" />
+    <Project Path="src/Rmb.Bridge.Presentation/Rmb.Bridge.Presentation.csproj" />
+    <Project Path="src/Rmb.Bridge.Shim/Rmb.Bridge.Shim.csproj" />
+    <Project Path="src/Rmb.Bridge.Tray/Rmb.Bridge.Tray.csproj" />
+    <Project Path="src/Rmb.Host/Rmb.Host.csproj" />
+    <Project Path="src/Rmb.Host.App/Rmb.Host.App.csproj" />
+    <Project Path="src/Rmb.Host.Control/Rmb.Host.Control.csproj" />
+    <Project Path="src/Rmb.Host.Core/Rmb.Host.Core.csproj" />
+    <Project Path="src/Rmb.Host.Presentation/Rmb.Host.Presentation.csproj" />
+    <Project Path="src/Rmb.Host.Discovery/Rmb.Host.Discovery.csproj" />
+    <Project Path="src/Rmb.Host.Files/Rmb.Host.Files.csproj" />
+    <Project Path="src/Rmb.Host.Servers/Rmb.Host.Servers.csproj" />
+    <Project Path="src/Rmb.Host.Terminal/Rmb.Host.Terminal.csproj" />
+    <Project Path="src/Rmb.Install/Rmb.Install.csproj" />
+    <Project Path="src/Rmb.Relay/Rmb.Relay.csproj" />
+    <Project Path="src/Rmb.RelayClient/Rmb.RelayClient.csproj" />
+    <Project Path="src/Rmb.ReleaseTool/Rmb.ReleaseTool.csproj" />
+    <Project Path="src/Rmb.Tunnel/Rmb.Tunnel.csproj" />
+    <Project Path="src/Rmb.Ui.Theme/Rmb.Ui.Theme.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Rmb.Bridge.Tests/Rmb.Bridge.Tests.csproj" />
+    <Project Path="tests/Rmb.FeatureServer/Rmb.FeatureServer.csproj" />
+    <Project Path="tests/Rmb.Host.Tests/Rmb.Host.Tests.csproj" />
+    <Project Path="tests/Rmb.Install.Tests/Rmb.Install.Tests.csproj" />
+    <Project Path="tests/Rmb.Integration.Tests/Rmb.Integration.Tests.csproj" />
+    <Project Path="tests/Rmb.Relay.Tests/Rmb.Relay.Tests.csproj" />
+    <Project Path="tests/Rmb.TestSupport/Rmb.TestSupport.csproj" />
+    <Project Path="tests/Rmb.Tunnel.Tests/Rmb.Tunnel.Tests.csproj" />
+    <Project Path="tests/Rmb.Ui.Tests/Rmb.Ui.Tests.csproj" />
+  </Folder>
+</Solution>

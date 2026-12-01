@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Tomlyn" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Rmb.Host.Servers\Rmb.Host.Servers.csproj" />
+    <ProjectReference Include="..\Rmb.RelayClient\Rmb.RelayClient.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,393 @@
+<Window x:Class="Rmb.Host.App.Views.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:p="clr-namespace:Rmb.Host.Presentation;assembly=Rmb.Host.Presentation"
+        xmlns:views="clr-namespace:Rmb.Host.App.Views"
+        Title="Remote help" SizeToContent="WidthAndHeight" ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen"
+        UseLayoutRounding="True" Background="{DynamicResource Surface}" Foreground="{DynamicResource OnSurface}"
+        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14">
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BooleanToVisibility" />
+        <DataTemplate x:Key="TerminalActionsTemplate">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Button Content="Stop" Style="{DynamicResource TextButton}" MinHeight="36" Margin="8,0,0,0"
+                        AutomationProperties.Name="Stop running commands without asking"
+                        Command="{Binding DataContext.StopRunWithoutAsking, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                        Visibility="{Binding DataContext.RunWithoutAsking, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource BooleanToVisibility}}" />
+                <views:ShareCheckBox Content="Share" Style="{DynamicResource CheckBox}"
+                                     AutomationProperties.Name="Share Terminal" IsChecked="{Binding IsShared, Mode=OneWay}"
+                                     Command="{Binding Toggle}" Margin="12,0,0,0" />
+            </StackPanel>
+        </DataTemplate>
+    </Window.Resources>
+    <Grid Width="900" Height="640" Background="{DynamicResource Surface}">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="200" />
+            <ColumnDefinition />
+        </Grid.ColumnDefinitions>
+        <Border Background="{DynamicResource SurfaceContainerLow}" BorderBrush="{DynamicResource OutlineVariant}" BorderThickness="0,0,1,0">
+            <StackPanel Margin="12,20">
+                <StackPanel Orientation="Horizontal" Margin="12,4,12,16">
+                    <Path Data="M12,3 L19,6 V11 C19,16 16,19 12,21 C8,19 5,16 5,11 V6 Z M9,12 L11,14 15,10"
+                          Width="22" Height="22" Stretch="Uniform" Stroke="{DynamicResource Primary}" StrokeThickness="1.8" />
+                    <TextBlock Text="Remote help" FontSize="15" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center" />
+                </StackPanel>
+                <RadioButton x:Name="HomeNav" GroupName="HostPages" Content="Home" Style="{DynamicResource NavigationItem}" Checked="SelectPage" />
+                <RadioButton x:Name="ActivityNav" GroupName="HostPages" Content="Activity" Style="{DynamicResource NavigationItem}" Checked="SelectPage" />
+                <RadioButton x:Name="DevicesNav" GroupName="HostPages" Content="Connected devices" Style="{DynamicResource NavigationItem}" Checked="SelectPage" />
+                <RadioButton x:Name="SettingsNav" GroupName="HostPages" Content="Settings" Style="{DynamicResource NavigationItem}" Checked="SelectPage" />
+            </StackPanel>
+        </Border>
+        <Grid Grid.Column="1" Margin="32,28">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition />
+            </Grid.RowDefinitions>
+            <Border x:Name="TrayNotice" Style="{DynamicResource Card}" Background="{DynamicResource WarningContainer}"
+                    Padding="16,12" Margin="0,0,0,16" Visibility="Collapsed">
+                <TextBlock Text="Sharing was paused because the Remote help icon could not be shown in the taskbar. Resume when the icon is back."
+                           Foreground="{DynamicResource Warning}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+            </Border>
+            <ScrollViewer x:Name="HomePage" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel>
+                    <Border x:Name="UpdateCard" Style="{DynamicResource Card}" Padding="24,16" Margin="0,0,0,20"
+                            DataContext="{x:Null}"
+                            Visibility="{Binding IsVisible, Converter={StaticResource BooleanToVisibility}, FallbackValue=Collapsed}">
+                        <StackPanel>
+                            <TextBlock Text="{Binding Title}" Style="{DynamicResource Heading}" FontSize="16"
+                                       AutomationProperties.HeadingLevel="Level2" />
+                            <TextBlock Text="{Binding Body}" Style="{DynamicResource SupportingText}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding ErrorText}" Foreground="{DynamicResource Error}" TextWrapping="Wrap"
+                                       AutomationProperties.LiveSetting="Polite">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Margin" Value="0,8,0,0" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ErrorText}" Value="">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+                                <Button Content="{Binding LaterText}" Command="{Binding Later}" Style="{DynamicResource TextButton}"
+                                        Margin="0,0,8,0" />
+                                <Button x:Name="RestartUpdateButton" Content="{Binding RestartText}"
+                                        Style="{DynamicResource FilledButton}" Click="RestartToUpdate" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{DynamicResource Card}" Padding="24,20" Margin="0,0,0,20">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Border x:Name="SharingIcon" Width="44" Height="44" CornerRadius="{DynamicResource CornerStatus}"
+                                    Margin="0,0,16,0" VerticalAlignment="Center">
+                                <Path x:Name="SharingGlyph" Stretch="Uniform" Margin="12" StrokeThickness="2" />
+                            </Border>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,16,0">
+                                <TextBlock Text="{Binding Title}" Style="{DynamicResource Heading}" FontSize="20" />
+                                <TextBlock Text="{Binding Subtitle}" Style="{DynamicResource SupportingText}" Margin="0,4,0,0" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Content="{Binding PauseOrResumeLabel}" Command="{Binding PauseOrResume}"
+                                        Style="{DynamicResource OutlinedButton}" Margin="0,0,8,0" />
+                                <Button Content="Let someone connect" Command="{Binding LetSomeoneConnect}" Style="{DynamicResource FilledButton}" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                    <Border Style="{DynamicResource Card}" Padding="0,8">
+                        <StackPanel>
+                            <TextBlock Text="What you share" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Primary}"
+                                       AutomationProperties.HeadingLevel="Level2" Margin="24,10,24,8" />
+                            <ItemsControl x:Name="SharedRows">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Style="{DynamicResource ListRow}">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <Path x:Name="Icon" Width="20" Height="20" Visibility="Collapsed" Stretch="Uniform"
+                                                      Stroke="{DynamicResource OnSurfaceVariant}" StrokeThickness="1.8" Margin="0,0,16,0" />
+                                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                    <TextBlock x:Name="ItemName" Text="{Binding Name}" FontSize="15" FontWeight="Medium" TextWrapping="Wrap" />
+                                                    <TextBlock Text="{Binding StateText}" Style="{DynamicResource SupportingText}" FontSize="13" />
+                                                    <StackPanel x:Name="AiServers" Visibility="Collapsed" Margin="0,8,0,0">
+                                                        <views:ShareCheckBox Content="Let the AI add servers" Style="{DynamicResource CheckBox}"
+                                                            IsChecked="{Binding DataContext.AiCanAddServers, RelativeSource={RelativeSource AncestorType=ItemsControl}, Mode=OneWay}"
+                                                            IsEnabled="{Binding DataContext.CanToggleAiCanAddServers, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                            Command="{Binding DataContext.ToggleAiCanAddServers, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
+                                                        <TextBlock Text="{Binding DataContext.AiCanAddServersHint, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                                   Style="{DynamicResource SupportingText}" FontSize="13" />
+                                                    </StackPanel>
+                                                </StackPanel>
+                                                <Button x:Name="ChangeButton" Grid.Column="2" Content="Change" Click="EditSharing"
+                                                        Style="{DynamicResource TonalButton}" MinHeight="36" Margin="12,0,0,0" Visibility="Collapsed" />
+                                                <Button x:Name="EditServerButton" Grid.Column="2" Command="{Binding Edit}"
+                                                        Style="{DynamicResource TonalButton}" MinHeight="36" Margin="12,0,0,0" Visibility="Collapsed"
+                                                        AutomationProperties.Name="{Binding Name, StringFormat='Edit {0}'}" />
+                                                <ContentControl x:Name="TerminalActions" Grid.Column="2" Content="{Binding}"
+                                                                VerticalAlignment="Center" Visibility="Collapsed" />
+                                            </Grid>
+                                        </Border>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding Kind}" Value="files">
+                                                <Setter TargetName="ItemName" Property="Text" Value="Files" />
+                                                <Setter TargetName="Icon" Property="Visibility" Value="Visible" />
+                                                <Setter TargetName="Icon" Property="Data" Value="M2,6 L2,4 9,4 11,6 20,6 20,18 2,18 Z" />
+                                                <Setter TargetName="ChangeButton" Property="AutomationProperties.Name" Value="Change shared folders" />
+                                                <Setter TargetName="ChangeButton" Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Kind}" Value="terminal">
+                                                <Setter TargetName="ItemName" Property="Text" Value="Terminal" />
+                                                <Setter TargetName="Icon" Property="Visibility" Value="Visible" />
+                                                <Setter TargetName="Icon" Property="Data" Value="M3,5 L9,11 3,17 M11,17 H20" />
+                                                <Setter TargetName="TerminalActions" Property="Visibility" Value="Visible" />
+                                                <Setter TargetName="TerminalActions" Property="ContentTemplate" Value="{StaticResource TerminalActionsTemplate}" />
+                                                <Setter TargetName="AiServers" Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Kind}" Value="added">
+                                                <Setter TargetName="EditServerButton" Property="Content" Value="Edit" />
+                                                <Setter TargetName="EditServerButton" Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Text="Found on this PC" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Primary}"
+                                       AutomationProperties.HeadingLevel="Level2" Margin="24,16,24,8" />
+                            <TextBlock x:Name="EmptyDiscovery" Text="No servers found." Style="{DynamicResource SupportingText}" Margin="24,4,24,8" />
+                            <ItemsControl x:Name="DiscoveredRows">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Style="{DynamicResource ListRow}">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding Name}" FontSize="15" FontWeight="Medium" TextWrapping="Wrap" />
+                                                    <TextBlock Style="{DynamicResource SupportingText}" FontSize="13">
+                                                        <Run Text="{Binding SourcesText, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding StateText, Mode=OneWay}" />
+                                                    </TextBlock>
+                                                </StackPanel>
+                                                <views:ShareCheckBox Grid.Column="1" Content="Share" Style="{DynamicResource CheckBox}"
+                                                          AutomationProperties.Name="{Binding Name, StringFormat='Share {0}'}"
+                                                          IsChecked="{Binding IsShared, Mode=OneWay}" Command="{Binding Toggle}" Margin="12,0,0,0" />
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <Border Style="{DynamicResource ListRow}" Padding="16,8">
+                                <StackPanel>
+                                    <Button x:Name="ScanButton" Content="Scan again" Style="{DynamicResource TextButton}" MinHeight="36"
+                                            HorizontalAlignment="Left" Padding="8,0" Click="ScanAgain" />
+                                    <TextBlock x:Name="ScanStatus" Style="{DynamicResource SupportingText}" AutomationProperties.LiveSetting="Polite"
+                                               Margin="8,0" Visibility="Collapsed" />
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{DynamicResource ListRow}">
+                                <Button Content="Add a server" Command="{Binding AddServer}" Style="{DynamicResource TextButton}" HorizontalAlignment="Left" />
+                            </Border>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <Grid x:Name="ActivityPage" Grid.Row="1" Visibility="Collapsed">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="Save as file" Style="{DynamicResource OutlinedButton}"
+                            Click="ExportActivity" Margin="16,0,0,0" VerticalAlignment="Bottom" />
+                    <StackPanel>
+                        <TextBlock Text="Activity" Style="{DynamicResource Heading}" />
+                        <TextBlock x:Name="ActivitySummary" Style="{DynamicResource SupportingText}" Margin="0,4,0,0" />
+                    </StackPanel>
+                </DockPanel>
+                <DockPanel Grid.Row="1" Margin="0,16">
+                    <ComboBox DockPanel.Dock="Left" Width="244" Margin="0,0,8,0" Style="{DynamicResource ComboField}"
+                              AutomationProperties.Name="Show activity" SelectedValuePath="Tag" SelectedValue="{Binding Filter}">
+                        <ComboBoxItem Content="Everything" Tag="{x:Static p:ActivityFilter.All}" />
+                        <ComboBoxItem Content="Only what I approved or denied" Tag="{x:Static p:ActivityFilter.DecidedByYou}" />
+                        <ComboBoxItem Content="Only denied" Tag="{x:Static p:ActivityFilter.Denied}" />
+                    </ComboBox>
+                    <DockPanel>
+                        <Label Content="_Search" Target="{Binding ElementName=ActivitySearch}" Foreground="{DynamicResource OnSurfaceVariant}"
+                               VerticalAlignment="Center" Margin="0,0,4,0" />
+                        <TextBox x:Name="ActivitySearch" Style="{DynamicResource TextField}" AutomationProperties.Name="Search activity"
+                                 Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" />
+                    </DockPanel>
+                </DockPanel>
+                <Grid Grid.Row="2">
+                    <ItemsControl ItemsSource="{Binding Rows}"
+                                  VirtualizingPanel.IsVirtualizing="True"
+                                  VirtualizingPanel.VirtualizationMode="Recycling"
+                                  VirtualizingPanel.ScrollUnit="Pixel">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <VirtualizingStackPanel />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.Style>
+                            <Style TargetType="ItemsControl">
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="ItemsControl">
+                                            <Grid>
+                                                <ScrollViewer x:Name="ActivityScroller" CanContentScroll="True"
+                                                              VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                                                    <ItemsPresenter />
+                                                </ScrollViewer>
+                                                <TextBlock x:Name="EmptyActivityText" Text="No activity matches." Margin="16,14"
+                                                           VerticalAlignment="Top" Visibility="Collapsed" Style="{DynamicResource SupportingText}"
+                                                           AutomationProperties.LiveSetting="Polite" />
+                                            </Grid>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="HasItems" Value="False">
+                                                    <Setter TargetName="EmptyActivityText" Property="Visibility" Value="Visible" />
+                                                </Trigger>
+                                                <DataTrigger Binding="{Binding IsLoading}" Value="True">
+                                                    <Setter TargetName="EmptyActivityText" Property="Text" Value="Loading activity…" />
+                                                </DataTrigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </ItemsControl.Style>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Style="{DynamicResource Card}" Padding="16" Margin="0,0,0,8">
+                                    <Grid>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{Binding What}" Margin="0,0,16,0" FontWeight="SemiBold"
+                                                   TextWrapping="Wrap" HorizontalAlignment="Left" VerticalAlignment="Top" />
+                                        <Border x:Name="Result" Grid.Column="1" CornerRadius="{DynamicResource CornerMedium}"
+                                                Padding="8,2" VerticalAlignment="Top" HorizontalAlignment="Right">
+                                            <TextBlock x:Name="ResultText" Text="{Binding ResultText}" FontSize="13" FontWeight="SemiBold" />
+                                        </Border>
+                                        <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Margin="0,4,0,0" FontSize="13"
+                                                   Style="{DynamicResource SupportingText}">
+                                            <TextBlock.Text>
+                                                <MultiBinding StringFormat="{}{0:g} · {1}">
+                                                    <Binding Path="When.LocalDateTime" />
+                                                    <Binding Path="DecidedByText" />
+                                                </MultiBinding>
+                                            </TextBlock.Text>
+                                        </TextBlock>
+                                        <views:ActivityCommandView x:Name="Command" Grid.Row="2" Grid.ColumnSpan="2" Margin="0,8,0,0" />
+                                    </Grid>
+                                </Border>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding Details}" Value="">
+                                        <Setter TargetName="Command" Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Details}" Value="{x:Null}">
+                                        <Setter TargetName="Command" Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding ResultText}" Value="Done">
+                                        <Setter TargetName="Result" Property="Background" Value="{DynamicResource SuccessContainer}" />
+                                        <Setter TargetName="ResultText" Property="Foreground" Value="{DynamicResource Success}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding ResultText}" Value="Denied">
+                                        <Setter TargetName="Result" Property="Background" Value="{DynamicResource ErrorContainer}" />
+                                        <Setter TargetName="ResultText" Property="Foreground" Value="{DynamicResource Error}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding ResultText}" Value="Failed">
+                                        <Setter TargetName="Result" Property="Background" Value="{DynamicResource ErrorContainer}" />
+                                        <Setter TargetName="ResultText" Property="Foreground" Value="{DynamicResource Error}" />
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Grid>
+                <StackPanel Grid.Row="3" Margin="0,12,0,0">
+                    <TextBlock Text="Passwords, keys and tokens are removed before anything is written here."
+                               Style="{DynamicResource SupportingText}" FontSize="13" />
+                    <TextBlock x:Name="ActivityStatus" Style="{DynamicResource SupportingText}" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed" />
+                    <TextBlock x:Name="ExportStatus" Style="{DynamicResource SupportingText}" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed" />
+                </StackPanel>
+            </Grid>
+
+            <Grid x:Name="DevicesPage" Grid.Row="1" Visibility="Collapsed">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition />
+                </Grid.RowDefinitions>
+                <StackPanel Margin="0,0,0,16">
+                    <TextBlock Text="Connected devices" Style="{DynamicResource Heading}" />
+                    <TextBlock Text="Devices you have paired with this PC. Remove a device to revoke its access."
+                               Style="{DynamicResource SupportingText}" Margin="0,4,0,0" />
+                </StackPanel>
+                <Border Grid.Row="1" Style="{DynamicResource Card}" VerticalAlignment="Top">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <TextBlock x:Name="DevicesStatus" Text="No paired devices." Style="{DynamicResource SupportingText}"
+                                       Margin="24,14" AutomationProperties.LiveSetting="Polite" />
+                            <ItemsControl x:Name="DeviceRows">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Style="{DynamicResource ListRow}">
+                                            <DockPanel>
+                                                <Button DockPanel.Dock="Right" Content="Remove" Style="{DynamicResource OutlinedButton}"
+                                                        Click="RemoveDevice" IsEnabled="{Binding CanRemove}"
+                                                        AutomationProperties.Name="{Binding Name, StringFormat='Remove {0}'}" Margin="12,0,0,0" />
+                                                <StackPanel VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                                    <TextBlock Text="{Binding Status}" Style="{DynamicResource SupportingText}" />
+                                                </StackPanel>
+                                            </DockPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Border>
+            </Grid>
+
+            <ScrollViewer x:Name="SettingsPage" Grid.Row="1" Visibility="Collapsed" Focusable="False"
+                          VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel>
+                    <TextBlock Text="Settings" Style="{DynamicResource Heading}" Margin="0,0,0,16" />
+                    <Border Style="{DynamicResource Card}" Padding="24,16">
+                        <StackPanel>
+                            <TextBlock Text="Sharing" Foreground="{DynamicResource Primary}" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level2" />
+                            <TextBlock x:Name="SettingsDevice" Margin="0,8,0,0" TextWrapping="Wrap" />
+                            <TextBlock x:Name="SettingsRelay" Style="{DynamicResource SupportingText}" Margin="0,4,0,0" />
+                            <Button Content="Change what you share" Style="{DynamicResource TonalButton}" HorizontalAlignment="Left"
+                                    Margin="0,12,0,0" Click="EditSharing" />
+                        </StackPanel>
+                    </Border>
+                    <Border x:Name="StartAtSignInCard" Style="{DynamicResource Card}" Padding="24,16" Margin="0,16,0,0"
+                            Visibility="Collapsed">
+                        <CheckBox x:Name="StartAtSignIn" Content="Start Remote help when I sign in to Windows" Click="ChangeStartAtSignIn" />
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </Grid>
+</Window>

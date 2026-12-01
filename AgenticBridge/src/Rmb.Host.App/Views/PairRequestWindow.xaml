@@ -1,0 +1,41 @@
+<Window x:Class="Rmb.Host.App.Views.PairRequestWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Connection request" ResizeMode="NoResize" SizeToContent="WidthAndHeight"
+        WindowStartupLocation="CenterScreen" UseLayoutRounding="True" ShowInTaskbar="False"
+        KeyboardNavigation.TabNavigation="Cycle"
+        WindowStyle="None" AllowsTransparency="True" Background="{DynamicResource TransparentBrush}"
+        Foreground="{DynamicResource OnSurface}" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14">
+    <Border Width="460" Style="{DynamicResource DialogCard}">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <TextBlock Text="{Binding RequestTitle}" Style="{DynamicResource Heading}" />
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Focusable="False" Margin="0,16">
+                <StackPanel>
+                    <TextBlock Text="Ask the person helping you which number they see. Only accept if it is exactly this number."
+                               Style="{DynamicResource SupportingText}" Margin="0,0,0,16" />
+                    <Border CornerRadius="{DynamicResource CornerCode}" BorderBrush="{DynamicResource Primary}" BorderThickness="2" Padding="0,12">
+                        <TextBlock Text="{Binding NumberText}" FontFamily="Consolas" FontSize="40" FontWeight="SemiBold" TextAlignment="Center" />
+                    </Border>
+                    <TextBlock Text="If the numbers differ, choose Deny. Someone else may be trying to connect."
+                               Style="{DynamicResource SupportingText}" FontSize="13" Margin="0,16,0,0" />
+                </StackPanel>
+            </ScrollViewer>
+            <Grid Grid.Row="2">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="{Binding DeniesInText}" Style="{DynamicResource SupportingText}" FontSize="13" VerticalAlignment="Center" />
+                <Button x:Name="DenyButton" Grid.Column="1" Content="Deny" Style="{DynamicResource OutlinedButton}"
+                        Command="{Binding Deny}" IsDefault="True" Margin="8,0" />
+                <Button Grid.Column="2" Content="Accept" Style="{DynamicResource FilledButton}" Command="{Binding Accept}" />
+            </Grid>
+        </Grid>
+    </Border>
+</Window>

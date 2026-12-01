@@ -1,0 +1,248 @@
+<Window x:Class="Rmb.Bridge.Tray.Views.BridgeWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Bridge" SizeToContent="WidthAndHeight" ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen"
+        UseLayoutRounding="True" Background="{DynamicResource Surface}" Foreground="{DynamicResource OnSurface}"
+        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14">
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BooleanToVisibility" />
+    </Window.Resources>
+    <Grid Width="900" Height="640" Background="{DynamicResource Surface}">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="200" />
+            <ColumnDefinition />
+        </Grid.ColumnDefinitions>
+        <Border Background="{DynamicResource SurfaceContainerLow}" BorderBrush="{DynamicResource OutlineVariant}" BorderThickness="0,0,1,0">
+            <StackPanel Margin="12,20">
+                <StackPanel Orientation="Horizontal" Margin="12,4,12,20">
+                    <Path Width="22" Height="22" Stretch="Uniform" Stroke="{DynamicResource Primary}" StrokeThickness="1.8"
+                          Data="M4,7 V17 M4,12 H10 M14,12 H20 M20,7 V17 M10,12 A2,2 0 1 0 14,12 A2,2 0 1 0 10,12" />
+                    <TextBlock Text="Bridge" FontSize="15" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center" />
+                </StackPanel>
+                <RadioButton x:Name="PcsNav" GroupName="BridgePages" Content="PCs and apps" Style="{DynamicResource NavigationItem}" Checked="SelectPage" />
+                <RadioButton x:Name="AdvancedNav" GroupName="BridgePages" Content="Advanced" Style="{DynamicResource NavigationItem}" Checked="SelectPage" Margin="0,4,0,0" />
+            </StackPanel>
+        </Border>
+        <Grid Grid.Column="1" Margin="32,28">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition />
+            </Grid.RowDefinitions>
+            <Border x:Name="UpdateCard" Style="{DynamicResource Card}" Padding="20,16" Margin="0,0,0,18"
+                    DataContext="{x:Null}"
+                    Visibility="{Binding IsVisible, Converter={StaticResource BooleanToVisibility}, FallbackValue=Collapsed}">
+                <StackPanel>
+                    <TextBlock Text="{Binding Title}" Style="{DynamicResource Heading}" FontSize="16"
+                               AutomationProperties.HeadingLevel="Level2" />
+                    <TextBlock Text="{Binding Body}" Style="{DynamicResource SupportingText}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding ErrorText}" Foreground="{DynamicResource Error}" TextWrapping="Wrap"
+                               AutomationProperties.LiveSetting="Polite">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Margin" Value="0,8,0,0" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding ErrorText}" Value="">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+                        <Button Content="{Binding LaterText}" Command="{Binding Later}" Style="{DynamicResource TextButton}" Margin="0,0,8,0" />
+                        <Button Content="{Binding RestartText}" Command="{Binding Restart}" Style="{DynamicResource FilledButton}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+            <ScrollViewer x:Name="PcsPage" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel>
+                    <Border Style="{DynamicResource Card}" Margin="0,0,0,18">
+                        <StackPanel>
+                            <DockPanel Margin="20,14,20,12">
+                                <Button DockPanel.Dock="Right" x:Name="AddPcButton" Content="Add a PC" Click="ShowPairForm"
+                                        Style="{DynamicResource FilledButton}" MinHeight="36" FontSize="13" Padding="18,0" />
+                                <TextBlock Text="Paired PCs" Style="{DynamicResource Heading}" FontSize="16" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <Border x:Name="EmptyPcs" Style="{DynamicResource ListRow}" Padding="20,12">
+                                <TextBlock Text="No paired PCs yet." Style="{DynamicResource SupportingText}" />
+                            </Border>
+                            <ItemsControl x:Name="PcRows" ItemsSource="{Binding Rows}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Style="{DynamicResource ListRow}" Padding="20,10">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <Border x:Name="Status" Background="{DynamicResource SecondaryContainer}" CornerRadius="{DynamicResource CornerSmall}"
+                                                        Padding="10,3" Margin="0,0,14,0" VerticalAlignment="Center">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <Ellipse x:Name="StatusDot" Stroke="{DynamicResource OnSecondaryContainer}" StrokeThickness="1.5"
+                                                                 Height="8" Width="8" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                                        <TextBlock x:Name="StatusText" Text="{Binding StatusText}" Foreground="{DynamicResource OnSecondaryContainer}"
+                                                                   FontSize="12" FontWeight="SemiBold" />
+                                                    </StackPanel>
+                                                </Border>
+                                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding DeviceName}" FontSize="15" FontWeight="Medium" TextWrapping="Wrap" />
+                                                    <TextBlock Text="{Binding ToolsText}" Style="{DynamicResource SupportingText}" FontSize="13" />
+                                                </StackPanel>
+                                                <Button Grid.Column="2" Content="Rename" Click="RenamePc" Style="{DynamicResource TextButton}"
+                                                        MinHeight="32" FontSize="13" Padding="12,0" Margin="8,0,0,0"
+                                                        AutomationProperties.Name="{Binding DeviceName, StringFormat='Rename {0}'}" />
+                                                <Button Grid.Column="3" Content="Remove" Click="RemovePc" Style="{DynamicResource TextButton}"
+                                                        MinHeight="32" FontSize="13" Padding="12,0"
+                                                        AutomationProperties.Name="{Binding DeviceName, StringFormat='Remove {0}'}" />
+                                            </Grid>
+                                        </Border>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding StatusText}" Value="Online">
+                                                <Setter TargetName="Status" Property="Background" Value="{DynamicResource SuccessContainer}" />
+                                                <Setter TargetName="StatusDot" Property="Stroke" Value="{DynamicResource Success}" />
+                                                <Setter TargetName="StatusDot" Property="Fill" Value="{DynamicResource Success}" />
+                                                <Setter TargetName="StatusText" Property="Foreground" Value="{DynamicResource Success}" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding StatusText}" Value="Waiting for approval">
+                                                <Setter TargetName="Status" Property="Background" Value="{DynamicResource WarningContainer}" />
+                                                <Setter TargetName="StatusDot" Property="Stroke" Value="{DynamicResource Warning}" />
+                                                <Setter TargetName="StatusText" Property="Foreground" Value="{DynamicResource Warning}" />
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <Border x:Name="PairForm" Style="{DynamicResource ListRow}" Background="{DynamicResource SurfaceContainerLow}"
+                                    Padding="20,12,20,16" Visibility="Collapsed">
+                                <StackPanel>
+                                    <WrapPanel>
+                                        <StackPanel Width="150" Margin="0,0,12,0">
+                                            <Label Content="Code from their screen" Target="{Binding ElementName=PairCode}" Padding="0,0,0,4"
+                                                   Foreground="{DynamicResource OnSurfaceVariant}" FontSize="12" FontWeight="SemiBold" />
+                                            <TextBox x:Name="PairCode" Text="{Binding Code, UpdateSourceTrigger=PropertyChanged}" MaxLength="32" FontSize="15"
+                                                     InputScope="Digits" KeyDown="SubmitPairOnEnter" />
+                                        </StackPanel>
+                                        <StackPanel Width="132" Margin="0,0,12,0">
+                                            <Label Content="Short name for tools" Target="{Binding ElementName=PairAlias}" Padding="0,0,0,4"
+                                                   Foreground="{DynamicResource OnSurfaceVariant}" FontSize="12" FontWeight="SemiBold" />
+                                            <TextBox x:Name="PairAlias" Text="{Binding Alias, UpdateSourceTrigger=PropertyChanged}" MaxLength="8" FontSize="15"
+                                                     KeyDown="SubmitPairOnEnter" />
+                                        </StackPanel>
+                                        <Button x:Name="PairButton" Content="Pair" Click="PairPc" IsEnabled="{Binding CanPair}"
+                                                Style="{DynamicResource FilledButton}" MinHeight="36" FontSize="13" Padding="18,0"
+                                                Margin="0,0,8,0" VerticalAlignment="Bottom" />
+                                        <Button x:Name="CancelPairButton" Content="Cancel" Click="CancelPair" Style="{DynamicResource TextButton}"
+                                                MinHeight="36" FontSize="13" Padding="12,0" VerticalAlignment="Bottom" />
+                                    </WrapPanel>
+                                    <TextBlock x:Name="PairHelp" Text="Use 1–8 lowercase letters or digits for the short name."
+                                               Style="{DynamicResource SupportingText}" FontSize="12" Margin="0,8,0,0" />
+                                    <StackPanel x:Name="PairConfirmation" Margin="0,8,0,0" Visibility="Collapsed">
+                                        <TextBlock Text="{Binding ConfirmText}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap"
+                                                   AutomationProperties.LiveSetting="Polite" />
+                                        <TextBlock Text="They accept on their PC." Style="{DynamicResource SupportingText}" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                            <Border x:Name="EditPcForm" Style="{DynamicResource ListRow}" Padding="20,12,20,16" Visibility="Collapsed">
+                                <StackPanel>
+                                    <TextBlock x:Name="EditPcPrompt" Style="{DynamicResource SupportingText}" />
+                                    <WrapPanel Margin="0,8,0,0">
+                                        <TextBox x:Name="NewAlias" MaxLength="8" Width="150" FontSize="15" Margin="0,0,8,0"
+                                                 AutomationProperties.Name="Short name for tools" KeyDown="SubmitEditOnEnter" />
+                                        <Button x:Name="ApplyPcEditButton" Click="ApplyPcEdit" Style="{DynamicResource FilledButton}"
+                                                MinHeight="36" FontSize="13" Padding="18,0" Margin="0,0,8,0" />
+                                        <Button Content="Cancel" Click="CancelPcEdit" Style="{DynamicResource TextButton}"
+                                                MinHeight="36" FontSize="13" Padding="12,0" />
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Border>
+                            <TextBlock x:Name="PcMessage" Style="{DynamicResource SupportingText}" FontSize="13" Margin="20,8,20,12"
+                                       Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" />
+                        </StackPanel>
+                    </Border>
+                    <Border x:Name="AppsCard" Style="{DynamicResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="Connect apps" Style="{DynamicResource Heading}" FontSize="16" Margin="20,16,20,12" />
+                            <ItemsControl ItemsSource="{Binding Rows}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Style="{DynamicResource ListRow}" Padding="20,10">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding Name}" FontSize="15" FontWeight="Medium" />
+                                                    <TextBlock x:Name="AppStatus" Text="{Binding StateText}" Style="{DynamicResource SupportingText}" FontSize="13" />
+                                                </StackPanel>
+                                                <Button x:Name="Connect" Grid.Column="1" Content="Connect" Command="{Binding Connect}"
+                                                        Style="{DynamicResource TonalButton}" MinHeight="32" FontSize="13" Padding="16,0" Margin="12,0,0,0"
+                                                        AutomationProperties.Name="{Binding Name, StringFormat='Connect {0}'}" />
+                                                <Button x:Name="Undo" Grid.Column="1" Content="Undo" Command="{Binding Undo}" Visibility="Collapsed"
+                                                        Style="{DynamicResource OutlinedButton}" MinHeight="32" FontSize="13" Padding="14,0" Margin="12,0,0,0"
+                                                        AutomationProperties.Name="{Binding Name, StringFormat='Undo connection to {0}'}" />
+                                            </Grid>
+                                        </Border>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding CanUndo}" Value="True">
+                                                <Setter TargetName="Connect" Property="Visibility" Value="Collapsed" />
+                                                <Setter TargetName="Undo" Property="Visibility" Value="Visible" />
+                                                <Setter TargetName="AppStatus" Property="Foreground" Value="{DynamicResource Success}" />
+                                                <Setter TargetName="AppStatus" Property="FontWeight" Value="SemiBold" />
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <Border Style="{DynamicResource ListRow}" Padding="20,10,20,14">
+                                <StackPanel>
+                                    <TextBlock Text="Each change saves a copy of the app's settings first. Undo removes only this app's Bridge entry."
+                                               Style="{DynamicResource SupportingText}" FontSize="12" />
+                                    <TextBlock Text="{Binding LastMessage}" Margin="0,8,0,0" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding LastMessage}" Value="">
+                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+            <ScrollViewer x:Name="AdvancedPage" Grid.Row="1" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <Border Style="{DynamicResource Card}" Padding="20,16,20,20" VerticalAlignment="Top">
+                    <StackPanel>
+                        <TextBlock Text="Local HTTP endpoint" Style="{DynamicResource Heading}" FontSize="16" />
+                        <TextBlock Text="Let apps on this PC connect over HTTP using a token." Style="{DynamicResource SupportingText}" Margin="0,8,0,12" />
+                        <CheckBox x:Name="HttpEnabled" Content="Enable local HTTP endpoint" IsChecked="{Binding IsEnabled, Mode=OneWay}"
+                                  Click="ToggleHttp" />
+                        <StackPanel x:Name="EndpointDetails" Margin="0,8,0,0">
+                            <Label Content="Endpoint URL" Target="{Binding ElementName=EndpointUrl}" Padding="0,0,0,4" />
+                            <TextBox x:Name="EndpointUrl" Text="{Binding Url, Mode=OneWay, TargetNullValue=''}" IsReadOnly="True" />
+                        </StackPanel>
+                        <StackPanel x:Name="TokenDetails" Margin="0,12,0,0">
+                            <Label Content="Token" Target="{Binding ElementName=EndpointToken}" Padding="0,0,0,4" />
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" x:Name="CopyTokenButton" Content="Copy" Click="CopyToken" Style="{DynamicResource TonalButton}"
+                                        Margin="8,0,0,0" MinHeight="36" AutomationProperties.Name="Copy HTTP token" />
+                                <TextBox x:Name="EndpointToken" Text="{Binding Token, Mode=OneWay, TargetNullValue=''}" IsReadOnly="True" />
+                            </DockPanel>
+                            <TextBlock x:Name="TokenNotice" Style="{DynamicResource SupportingText}" Margin="0,8,0,0" />
+                        </StackPanel>
+                        <TextBlock x:Name="HttpMessage" Style="{DynamicResource SupportingText}" Margin="0,8,0,0"
+                                   Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" />
+                    </StackPanel>
+                </Border>
+            </ScrollViewer>
+        </Grid>
+    </Grid>
+</Window>
