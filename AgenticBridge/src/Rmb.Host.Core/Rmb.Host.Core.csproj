@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Rmb.Install\Rmb.Install.csproj" />
+    <ProjectReference Include="..\Rmb.RelayClient\Rmb.RelayClient.csproj" />
+    <ProjectReference Include="..\Rmb.Host.Control\Rmb.Host.Control.csproj" />
+    <ProjectReference Include="..\Rmb.Tunnel\Rmb.Tunnel.csproj" />
+    <ProjectReference Include="..\Rmb.Host.Files\Rmb.Host.Files.csproj" />
+    <ProjectReference Include="..\Rmb.Host.Terminal\Rmb.Host.Terminal.csproj" />
+    <ProjectReference Include="..\Rmb.Host.Servers\Rmb.Host.Servers.csproj" />
+    <ProjectReference Include="..\Rmb.Host.Discovery\Rmb.Host.Discovery.csproj" />
+    <InternalsVisibleTo Include="Rmb.Host" />
+  </ItemGroup>
+</Project>

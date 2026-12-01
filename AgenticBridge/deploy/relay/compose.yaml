@@ -1,0 +1,87 @@
+services:
+  relay:
+    image: "${RELAY_IMAGE:-rmb-relay:local}"
+    build:
+      context: ../..
+      dockerfile: src/Rmb.Relay/Dockerfile
+    environment:
+      RELAY_PUBLIC_HOST: "${RELAY_PUBLIC_HOST:?Set the relay hostname}"
+      RELAY_CLAIM_LIMIT_PER_HOUR: "${RELAY_CLAIM_LIMIT_PER_HOUR:-20}"
+      RELAY_CREATE_LIMIT_PER_HOUR: "${RELAY_CREATE_LIMIT_PER_HOUR:-10}"
+      RELAY_CLIENT_ADDRESS_HEADER: CF-Connecting-IP
+      RELAY_TRUSTED_PROXIES: "${RELAY_INTERNAL_SUBNET:-172.30.218.0/28}"
+    networks:
+      - internal
+    volumes:
+      - relay-data:/data
+      - relay-updates:/updates:ro
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 200
+    mem_limit: 512m
+    healthcheck:
+      test:
+        - CMD
+        - /bin/bash
+        - -ec
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/8080;
+          printf 'GET /healthz HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3;
+          grep -qm1 '^HTTP/1\.1 200 ' <&3
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  cloudflared:
+    image: cloudflare/cloudflared:2026.11.0@sha256:b94b96edf2c9c4360f8879c8580cfaa99077f19c849ec595ca2f711b27d4f344
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN_FILE: /run/secrets/tunnel_token
+      TUNNEL_METRICS: 127.0.0.1:20241
+    secrets:
+      - tunnel_token
+    networks:
+      - internal
+      - egress
+    depends_on:
+      relay:
+        condition: service_healthy
+    restart: unless-stopped
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 100
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "cloudflared", "tunnel", "--metrics", "127.0.0.1:20241", "ready"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 20s
+
+networks:
+  internal:
+    internal: true
+    enable_ipv6: false
+    ipam:
+      config:
+        - subnet: "${RELAY_INTERNAL_SUBNET:-172.30.218.0/28}"
+  egress:
+    driver: bridge
+    enable_ipv6: false
+
+volumes:
+  relay-data:
+  relay-updates:
+
+secrets:
+  tunnel_token:
+    file: "${CLOUDFLARE_TUNNEL_TOKEN_FILE:?Set the absolute path to the token file on the TrueNAS}"

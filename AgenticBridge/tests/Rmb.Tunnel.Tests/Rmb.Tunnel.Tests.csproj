@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <Using Include="Xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Rmb.Tunnel\Rmb.Tunnel.csproj" />
+    <ProjectReference Include="..\..\src\Rmb.RelayClient\Rmb.RelayClient.csproj" />
+    <ProjectReference Include="..\Rmb.TestSupport\Rmb.TestSupport.csproj" />
+  </ItemGroup>
+</Project>

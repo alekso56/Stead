@@ -1,0 +1,27 @@
+<Window x:Class="Rmb.Host.App.Views.RestartUpdateDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:ClassModifier="internal"
+        Title="Restart to update" ResizeMode="NoResize" SizeToContent="WidthAndHeight" WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False" UseLayoutRounding="True" KeyboardNavigation.TabNavigation="Cycle"
+        WindowStyle="None" AllowsTransparency="True" Background="{DynamicResource TransparentBrush}"
+        Foreground="{DynamicResource OnSurface}" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14">
+    <Border Width="460" Style="{DynamicResource DialogCard}">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <TextBlock Text="Restart to update" Style="{DynamicResource Heading}" />
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Focusable="False" Margin="0,16,0,24">
+                <TextBlock x:Name="Question" Style="{DynamicResource SupportingText}" />
+            </ScrollViewer>
+            <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button x:Name="CancelButton" Content="Cancel" Style="{DynamicResource TextButton}"
+                        IsCancel="True" Margin="0,0,8,0" />
+                <Button Content="Restart now" Style="{DynamicResource FilledButton}" Click="Restart" />
+            </StackPanel>
+        </Grid>
+    </Border>
+</Window>

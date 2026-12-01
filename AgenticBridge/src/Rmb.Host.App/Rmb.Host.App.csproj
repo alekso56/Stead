@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AssemblyName>RemoteHelp</AssemblyName>
+    <RootNamespace>Rmb.Host.App</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Remove="System.Drawing" />
+    <Using Remove="System.Windows.Forms" />
+    <ProjectReference Include="..\Rmb.Install\Rmb.Install.csproj" />
+    <ProjectReference Include="..\Rmb.Host.Presentation\Rmb.Host.Presentation.csproj" />
+    <ProjectReference Include="..\Rmb.Ui.Theme\Rmb.Ui.Theme.csproj" />
+  </ItemGroup>
+  <!-- Built-in relay address (M3cF-C1 §3): wss by default, ws only for LAN test builds. -->
+  <PropertyGroup>
+    <RmbRelayScheme>wss</RmbRelayScheme>
+    <RmbRelayScheme Condition="'$(RELAY_ALLOW_INSECURE)' == '1'">ws</RmbRelayScheme>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(RELAY_PUBLIC_HOST)' != ''">
+    <AssemblyMetadata Include="RelayUrl" Value="$(RmbRelayScheme)://$(RELAY_PUBLIC_HOST)/v1/ws" />
+  </ItemGroup>
+  <!-- Update source and key (M3c-C1 §2.1); set only by build/package.ps1. -->
+  <PropertyGroup>
+    <RmbUpdateUrl Condition="'$(UPDATE_BASE_URL)' != ''">$(UPDATE_BASE_URL)host/</RmbUpdateUrl>
+    <RmbUpdateUrl Condition="'$(UPDATE_BASE_URL)' == '' And '$(RELAY_PUBLIC_HOST)' != ''">https://$(RELAY_PUBLIC_HOST)/updates/host/</RmbUpdateUrl>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(RmbUpdateUrl)' != '' And '$(UPDATE_PUBLIC_KEY)' != ''">
+    <AssemblyMetadata Include="UpdateUrl" Value="$(RmbUpdateUrl)" />
+    <AssemblyMetadata Include="UpdatePublicKey" Value="$(UPDATE_PUBLIC_KEY)" />
+    <AssemblyMetadata Include="UpdateAllowHttp" Value="true" Condition="'$(UPDATE_ALLOW_HTTP)' == '1'" />
+  </ItemGroup>
+</Project>

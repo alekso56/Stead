@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>Rmb.Bridge.App</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Rmb.Bridge.Tray" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="ModelContextProtocol.AspNetCore" />
+    <ProjectReference Include="..\Rmb.RelayClient\Rmb.RelayClient.csproj" />
+    <ProjectReference Include="..\Rmb.Tunnel\Rmb.Tunnel.csproj" />
+    <ProjectReference Include="..\Rmb.Bridge\Rmb.Bridge.csproj" />
+  </ItemGroup>
+  <!-- Preserve the routing assembly's name while providing the contracted executable name. -->
+  <Target Name="CopyBridgeAppHost" AfterTargets="Build" Condition="Exists('$(TargetDir)$(AssemblyName).exe')">
+    <Copy SourceFiles="$(TargetDir)$(AssemblyName).exe" DestinationFiles="$(TargetDir)Rmb.Bridge.exe" SkipUnchangedFiles="true" />
+    <ItemGroup>
+      <FileWrites Include="$(TargetDir)Rmb.Bridge.exe" />
+    </ItemGroup>
+  </Target>
+  <Target Name="GetBridgeRuntimeFiles" Returns="@(BridgeRuntimeFiles)">
+    <ItemGroup>
+      <BridgeRuntimeFiles Include="$(TargetDir)Rmb.Bridge.exe;$(TargetDir)$(AssemblyName).deps.json;$(TargetDir)$(AssemblyName).runtimeconfig.json" />
+    </ItemGroup>
+  </Target>
+</Project>
+

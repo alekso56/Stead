@@ -1,0 +1,37 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <SolidColorBrush x:Key="Surface" Color="#F6F7F9" />
+    <SolidColorBrush x:Key="SurfaceContainerLowest" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="SurfaceContainerLow" Color="#F0F2F6" />
+    <SolidColorBrush x:Key="OnSurface" Color="#1D2938" />
+    <SolidColorBrush x:Key="OnSurfaceVariant" Color="#556072" />
+    <SolidColorBrush x:Key="Outline" Color="#7A8496" />
+    <SolidColorBrush x:Key="OutlineVariant" Color="#E2E6EC" />
+    <SolidColorBrush x:Key="Primary" Color="#2858D6" />
+    <SolidColorBrush x:Key="OnPrimary" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="PrimaryContainer" Color="#E3EAFF" />
+    <SolidColorBrush x:Key="OnPrimaryContainer" Color="#0E2A78" />
+    <SolidColorBrush x:Key="SecondaryContainer" Color="#E6E9F0" />
+    <SolidColorBrush x:Key="OnSecondaryContainer" Color="#2B3546" />
+    <SolidColorBrush x:Key="Success" Color="#1E6B4F" />
+    <SolidColorBrush x:Key="SuccessContainer" Color="#DDF3EA" />
+    <SolidColorBrush x:Key="Warning" Color="#7A4A00" />
+    <SolidColorBrush x:Key="WarningContainer" Color="#FFE9C7" />
+    <SolidColorBrush x:Key="Error" Color="#A3241C" />
+    <SolidColorBrush x:Key="ErrorContainer" Color="#FBE3E0" />
+    <SolidColorBrush x:Key="Focus" Color="#94B5FF" />
+    <SolidColorBrush x:Key="DisabledContainer" Color="#C9CED8" />
+    <SolidColorBrush x:Key="OnDisabledContainer" Color="#6B7383" />
+    <SolidColorBrush x:Key="TrayOff" Color="#6B7383" />
+    <SolidColorBrush x:Key="TransparentBrush" Color="#00000000" />
+
+    <CornerRadius x:Key="CornerSmall">8</CornerRadius>
+    <CornerRadius x:Key="CornerCheck">3</CornerRadius>
+    <CornerRadius x:Key="CornerStatus">22</CornerRadius>
+    <CornerRadius x:Key="CornerMedium">12</CornerRadius>
+    <CornerRadius x:Key="CornerTableHeader">12,12,0,0</CornerRadius>
+    <CornerRadius x:Key="CornerExtraLarge">28</CornerRadius>
+    <CornerRadius x:Key="CornerFull">20</CornerRadius>
+    <CornerRadius x:Key="CornerCode">16</CornerRadius>
+    <CornerRadius x:Key="CornerBanner">24</CornerRadius>
+</ResourceDictionary>

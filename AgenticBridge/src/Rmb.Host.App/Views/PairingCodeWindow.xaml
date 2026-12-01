@@ -1,0 +1,49 @@
+<Window x:Class="Rmb.Host.App.Views.PairingCodeWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Let someone connect" ResizeMode="NoResize" SizeToContent="WidthAndHeight"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" UseLayoutRounding="True"
+        KeyboardNavigation.TabNavigation="Cycle"
+        WindowStyle="None" AllowsTransparency="True" Background="{DynamicResource TransparentBrush}"
+        Foreground="{DynamicResource OnSurface}" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14">
+    <Border Width="460" Style="{DynamicResource DialogCard}">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <TextBlock Text="Let someone connect" Style="{DynamicResource Heading}" />
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Focusable="False" Margin="0,16,0,0">
+                <StackPanel>
+                    <TextBlock Text="Read or send this code to the person helping you. It works once and stops working in 10 minutes."
+                               Style="{DynamicResource SupportingText}" Margin="0,0,0,16" />
+                    <Border CornerRadius="{DynamicResource CornerCode}" Background="{DynamicResource PrimaryContainer}" Padding="0,16">
+                        <TextBlock Text="{Binding CodeText}" Foreground="{DynamicResource OnPrimaryContainer}"
+                                   FontFamily="Consolas" FontSize="44" FontWeight="SemiBold" TextAlignment="Center" />
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+            <StackPanel Grid.Row="2">
+                <Button x:Name="CopyButton" Content="Copy code" Style="{DynamicResource TonalButton}" Click="CopyCode"
+                        IsEnabled="{Binding CanCopyCode}" HorizontalAlignment="Center" MinWidth="128" Margin="0,8,0,0" />
+                <TextBlock x:Name="CopyError" Style="{DynamicResource SupportingText}" Foreground="{DynamicResource Error}"
+                           AutomationProperties.LiveSetting="Polite" Margin="0,8,0,0" Visibility="Collapsed" />
+                <TextBlock Foreground="{DynamicResource OnSurfaceVariant}" FontSize="13" Margin="0,16" TextWrapping="Wrap">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Text" Value="{Binding TimeLeftText, StringFormat='Waiting for them to type it in · {0}'}" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding TimeLeftText}" Value="This code has expired.">
+                                    <Setter Property="Text" Value="{Binding TimeLeftText}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+                <Button x:Name="CloseButton" Content="Close" Style="{DynamicResource TextButton}" Click="CloseWindow"
+                        HorizontalAlignment="Right" IsDefault="True" />
+            </StackPanel>
+        </Grid>
+    </Border>
+</Window>

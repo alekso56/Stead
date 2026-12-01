@@ -1,0 +1,8 @@
+# The relay image (src/Rmb.Relay/Dockerfile) needs only these files; everything else stays out of the build context.
+**
+!Directory.Build.props
+!Directory.Packages.props
+!global.json
+!src/Rmb.Relay/**
+src/Rmb.Relay/bin/**
+src/Rmb.Relay/obj/**

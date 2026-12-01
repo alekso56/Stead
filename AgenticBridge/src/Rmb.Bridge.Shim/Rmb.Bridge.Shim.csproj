@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>rmb-mcp</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Rmb.Bridge.App\Rmb.Bridge.App.csproj" />
+  </ItemGroup>
+  <Target Name="CopyBridgeRuntimeFiles" AfterTargets="Build" Condition="$([MSBuild]::IsOSPlatform('Windows'))">
+    <MSBuild Projects="..\Rmb.Bridge.App\Rmb.Bridge.App.csproj" Targets="GetBridgeRuntimeFiles"
+             Properties="Configuration=$(Configuration);Platform=$(Platform)">
+      <Output TaskParameter="TargetOutputs" ItemName="BridgeRuntimeFiles" />
+    </MSBuild>
+    <Copy SourceFiles="@(BridgeRuntimeFiles)" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true">
+      <Output TaskParameter="CopiedFiles" ItemName="FileWrites" />
+    </Copy>
+  </Target>
+</Project>
+

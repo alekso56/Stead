@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <Using Include="Xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="Testcontainers" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Rmb.TestSupport\Rmb.TestSupport.csproj" />
+    <ProjectReference Include="..\Rmb.FeatureServer\Rmb.FeatureServer.csproj" ReferenceOutputAssembly="false" />
+    <!-- For DeviceIdentity.Delete: tests remove the Windows keys their data folders created. -->
+    <ProjectReference Include="..\..\src\Rmb.RelayClient\Rmb.RelayClient.csproj" />
+    <!-- Built so the end-to-end tests can start them; not referenced as libraries. -->
+    <ProjectReference Include="..\..\src\Rmb.Host\Rmb.Host.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\..\src\Rmb.Bridge.App\Rmb.Bridge.App.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\..\src\Rmb.Bridge.Shim\Rmb.Bridge.Shim.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,21 @@
+# Build output
+bin/
+obj/
+TestResults/
+*.user
+.vs/
+
+# Real configuration with secrets or local values (only the .example files are tracked)
+deploy/relay/.env
+build/client.env
+
+# Any env file other than the examples
+*.env
+.env
+!*.env.example
+!.env.example
+
+# AI assistant work files
+.claude/
+CLAUDE.md
+AGENTS.md

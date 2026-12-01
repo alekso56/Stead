@@ -1,0 +1,56 @@
+<Window x:Class="Rmb.Host.App.Views.FirstRunWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Remote help" ResizeMode="NoResize" SizeToContent="WidthAndHeight"
+        WindowStartupLocation="CenterScreen" UseLayoutRounding="True"
+        KeyboardNavigation.TabNavigation="Cycle"
+        Background="{DynamicResource Surface}" Foreground="{DynamicResource OnSurface}"
+        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14">
+    <Grid Width="900" Height="640" Background="{DynamicResource Surface}">
+        <Grid Width="640" Margin="0,32">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <StackPanel>
+                <TextBlock Text="Step 1 of 2" FontWeight="SemiBold" Foreground="{DynamicResource Primary}" />
+                <TextBlock Text="Before anyone can help you" Style="{DynamicResource Heading}" FontSize="24" Margin="0,4,0,6" />
+                <TextBlock Text="This app lets someone you trust use an AI assistant on this PC. Please read and tick each point."
+                           Style="{DynamicResource SupportingText}" />
+            </StackPanel>
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                          Focusable="False" Margin="0,16,0,0">
+                <StackPanel>
+                    <Border Style="{DynamicResource Card}">
+                        <ItemsControl ItemsSource="{Binding Notices}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Style="{DynamicResource ListRow}" Padding="20,12">
+                                        <CheckBox Style="{DynamicResource CheckBox}" IsChecked="{Binding IsTicked}"
+                                                  VerticalContentAlignment="Top" AutomationProperties.Name="{Binding Title}"
+                                                  AutomationProperties.HelpText="{Binding Text}">
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                                <TextBlock Text="{Binding Text}" Style="{DynamicResource SupportingText}" Margin="0,2,0,0" />
+                                            </StackPanel>
+                                        </CheckBox>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </Border>
+                    <Button Content="What is stored?" Style="{DynamicResource TextButton}" HorizontalAlignment="Left"
+                            Click="ShowLogDetails" Padding="8,0" MinHeight="36" Margin="0,6,0,0" />
+                    <TextBlock Text="{Binding RemainingText}" Style="{DynamicResource SupportingText}"
+                               AutomationProperties.LiveSetting="Polite" Margin="0,8,0,0" />
+                </StackPanel>
+            </ScrollViewer>
+            <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="Cancel" Style="{DynamicResource TextButton}" Click="CloseWindow" Margin="0,0,8,0" />
+                <Button Content="Next: choose what to share" Style="{DynamicResource FilledButton}"
+                        Command="{Binding Next}" IsDefault="True" />
+            </StackPanel>
+        </Grid>
+    </Grid>
+</Window>
