@@ -1,0 +1,281 @@
+            // Filled in by lilSlimeApply (before lighting) and read by lilSlimeLight (after lighting).
+            static float lilSlimeBubbleBody = 0.0;
+            static float3 lilSlimeBubbleNormal = float3(0.0, 0.0, 1.0);
+            static float lilSlimeLavaBlob = 0.0;
+            static float3 lilSlimeLavaNormal = float3(0.0, 0.0, 1.0);
+            static float3 lilSlimeLavaTint = float3(1.0, 1.0, 1.0);
+            // When the insides follow the mesh they live in its baked rest pose. These are matching axes of the same
+            // little patch of surface in the world (W) and in the rest pose (R), used to carry directions across.
+            static bool lilSlimeFollowing = false;
+            static float3 lilSlimeW1, lilSlimeW2, lilSlimeW3, lilSlimeR1, lilSlimeR2, lilSlimeR3;
+
+            float3 lilSlimeRebase(float3 v, float3 a1, float3 a2, float3 a3, float3 b1, float3 b2, float3 b3)
+            {
+                float3 c23 = cross(a2, a3);
+                return (dot(v, c23) * b1 + dot(v, cross(a3, a1)) * b2 + dot(v, cross(a1, a2)) * b3) / dot(a1, c23);
+            }
+
+            // Direction from where the bubbles and lava live back into the world, for lighting.
+            float3 lilSlimeToWorld(float3 v)
+            {
+                if(!lilSlimeFollowing) return v;
+                return normalize(lilSlimeRebase(v, lilSlimeR1, lilSlimeR2, lilSlimeR3, lilSlimeW1, lilSlimeW2, lilSlimeW3));
+            }
+
+            float3 lilSlimeWobble(float3 positionWS, float3 normalWS)
+            {
+                if(!_SlimeEnabled || _SlimeWobbleAmount <= 0.0) return positionWS;
+                float3 phase = lilToAbsolutePositionWS(positionWS) * _SlimeWobbleScale * float3(1.0, 1.3, 0.9)
+                    + LIL_TIME * _SlimeWobbleSpeed * float3(1.0, 0.8, -0.6);
+                return positionWS + normalize(normalWS) * sin(phase.x) * sin(phase.y) * sin(phase.z) * _SlimeWobbleAmount;
+            }
+
+            float2 lilSlimeMatcapUV(float3 normalWS, float3 positionWS)
+            {
+                float3 towardsSurface = normalize(mul(LIL_MATRIX_V, float4(positionWS, 1.0)).xyz);
+                float3 viewNormal = mul((float3x3)LIL_MATRIX_V, normalWS);
+                float3 crossed = cross(towardsSurface, viewNormal);
+                return float2(-crossed.y, crossed.x) * 0.5 + 0.5;
+            }
+
+            float lilSlimeHash(float3 p)
+            {
+                return frac(sin(dot(p, float3(127.1, 311.7, 74.7))) * 43758.5453);
+            }
+
+            // Smooth 3D value noise in 0..1.
+            float lilSlimeNoise(float3 p)
+            {
+                float3 cell = floor(p);
+                float3 f = p - cell;
+                f = f * f * (3.0 - 2.0 * f);
+                float2 e = float2(0.0, 1.0);
+                float low = lerp(lerp(lilSlimeHash(cell + e.xxx), lilSlimeHash(cell + e.yxx), f.x),
+                                 lerp(lilSlimeHash(cell + e.xyx), lilSlimeHash(cell + e.yyx), f.x), f.y);
+                float high = lerp(lerp(lilSlimeHash(cell + e.xxy), lilSlimeHash(cell + e.yxy), f.x),
+                                  lerp(lilSlimeHash(cell + e.xyy), lilSlimeHash(cell + e.yyy), f.x), f.y);
+                return lerp(low, high, f.z);
+            }
+
+            //----------------------------------------------------------------------------------------------------------------------
+            // Lava lamp: large blobs rise while a finer set sinks through them, so they stretch, merge and split.
+            float lilSlimeLavaField(float3 p)
+            {
+                float rise = LIL_TIME * _SlimeLavaSpeed;
+                float3 tall = p * float3(1.0, 0.6, 1.0);
+                float large = lilSlimeNoise(tall - float3(0.0, rise, 0.0));
+                float fine = lilSlimeNoise(tall * 1.9 + float3(13.1, rise * 0.7, 7.7));
+                return large * 0.65 + fine * 0.35;
+            }
+
+            // Returns how far along the ray (metres) the lava blocks the view, or reach if it doesn't.
+            float lilSlimeLava(inout lilFragData fd, float3 baseColor, float3 anchored, float3 view, float3 surfaceNormal, float reach)
+            {
+                // The blobs are thicker slime: the material's own colour, optionally tinted.
+                lilSlimeLavaTint = baseColor * _SlimeLavaColor.rgb;
+                float strength = _SlimeLavaAmount * _SlimeLavaColor.a;
+                if(strength <= 0.0) return reach;
+                // A ray through the inside crosses much more lava than the surface alone shows, so it needs a higher bar.
+                float threshold = _SlimeInside ? lerp(0.82, 0.56, _SlimeLavaFill) : lerp(0.75, 0.3, _SlimeLavaFill);
+                float3 origin = anchored * _SlimeLavaScale;
+                float3 hitPoint = origin;
+                float strongest = lilSlimeLavaField(origin);
+                float travelled = 0.0;
+                if(_SlimeInside && strongest < threshold)
+                {
+                    // March into the mesh until the ray enters a blob.
+                    float stride = min(reach * _SlimeLavaScale / 12.0, 0.25);
+                    float before = strongest;
+                    for(int i = 1; i <= 12; i++)
+                    {
+                        float3 samplePoint = origin - view * (stride * i);
+                        float field = lilSlimeLavaField(samplePoint);
+                        if(field >= threshold)
+                        {
+                            float back = (field - threshold) / max(field - before, 0.0001);
+                            travelled = stride * (i - back);
+                            hitPoint = origin - view * travelled;
+                            strongest = threshold;
+                            break;
+                        }
+                        if(field > strongest)
+                        {
+                            strongest = field;
+                            travelled = stride * i;
+                            hitPoint = samplePoint;
+                        }
+                        before = field;
+                    }
+                }
+                float coverage = smoothstep(threshold - 0.05, threshold, strongest);
+                if(coverage <= 0.0) return reach;
+
+                // The blob's own surface normal, from how the field changes around the hit.
+                float here = lilSlimeLavaField(hitPoint);
+                float2 e = float2(0.08, 0.0);
+                float3 slope = float3(lilSlimeLavaField(hitPoint + e.xyy), lilSlimeLavaField(hitPoint + e.yxy), lilSlimeLavaField(hitPoint + e.yyx)) - here;
+                float3 normal = normalize(view * 0.02 - slope);
+                if(!_SlimeInside) normal = surfaceNormal;
+                lilSlimeLavaNormal = lilSlimeToWorld(normal);
+
+                float murk = 1.0 - 0.5 * saturate(travelled / max(reach * _SlimeLavaScale, 0.0001));
+                lilSlimeLavaBlob = coverage * strength * murk;
+                float form = lerp(0.45, 1.0, saturate(dot(normal, view)));
+                fd.col.rgb = lerp(fd.col.rgb, lilSlimeLavaTint * form, lilSlimeLavaBlob);
+                fd.col.a = lerp(fd.col.a, 1.0, lilSlimeLavaBlob);
+                return lerp(reach, travelled / _SlimeLavaScale, coverage * strength);
+            }
+
+            //----------------------------------------------------------------------------------------------------------------------
+            // Bubbles. Space is cut into upright columns of cells; each column rises at its own speed and each cell holds
+            // at most one bubble that stays inside it. Gives the bubble (centre and radius, in cell units) for the cell at p.
+            void lilSlimeBubbleCell(float3 p, out float3 centre, out float radius, out float present)
+            {
+                float2 column = floor(p.xz);
+                float columnSeed = lilSlimeHash(float3(column.x, 0.5, column.y));
+                float lift = LIL_TIME * _SlimeBubbleSpeed * (0.5 + columnSeed) - columnSeed * 31.0;
+                float3 cell = float3(column.x, floor(p.y - lift), column.y);
+                float seed = lilSlimeHash(cell);
+                float swayPhase = LIL_TIME * (1.0 + seed * 2.0) + seed * 6.2831853;
+                centre = cell + float3(0.5, 0.5 + (lilSlimeHash(cell + 7.3) - 0.5) * 0.4, 0.5);
+                centre.xz += float2(sin(swayPhase), cos(swayPhase * 0.8)) * 0.2 * _SlimeBubbleSway;
+                centre.y += lift;
+                radius = lerp(0.12, 0.28, lilSlimeHash(cell + 3.7));
+                present = step(seed, _SlimeBubbleDensity);
+            }
+
+            // reach: how far into the mesh (metres) bubbles can be seen.
+            void lilSlimeBubbles(inout lilFragData fd, float3 anchored, float3 view, float reach)
+            {
+                float strength = _SlimeBubbleAmount * _SlimeBubbleColor.a;
+                if(strength <= 0.0) return;
+                float3 origin = anchored * _SlimeBubbleScale;
+                float3 centre;
+                float radius;
+                float present;
+                float body = 0.0;
+                float rim = 0.0;
+                if(_SlimeInside)
+                {
+                    // Real spheres inside the mesh: walk the view ray inwards and intersect it with each cell's bubble.
+                    float range = reach * _SlimeBubbleScale;
+                    float stride = min(range / 24.0, 0.3);
+                    for(int i = 0; i < 24; i++)
+                    {
+                        lilSlimeBubbleCell(origin - view * (stride * (i + 0.5)), centre, radius, present);
+                        float3 toOrigin = origin - centre;
+                        float along = dot(toOrigin, view);
+                        float missSq = dot(toOrigin, toOrigin) - along * along;
+                        float inside = radius * radius - missSq;
+                        if(present > 0.0 && inside > 0.0)
+                        {
+                            float hit = along - sqrt(inside);
+                            if(hit >= 0.0 && hit <= range)
+                            {
+                                float3 normal = (toOrigin - view * hit) / radius;
+                                float murk = 1.0 - 0.7 * hit / max(stride * 24.0, 0.0001);
+                                body = smoothstep(1.0, 0.8, sqrt(missSq) / radius) * murk;
+                                rim = body * pow(1.0 - saturate(dot(normal, view)), 1.5);
+                                lilSlimeBubbleNormal = lilSlimeToWorld(normal);
+                                break;
+                            }
+                        }
+                    }
+                }
+                else
+                {
+                    // On the surface only: where the surface cuts through a bubble.
+                    lilSlimeBubbleCell(origin, centre, radius, present);
+                    float3 offset = (origin - centre) / radius;
+                    float dist = length(offset);
+                    float3 across = offset - view * dot(offset, view);
+                    lilSlimeBubbleNormal = lilSlimeToWorld(across + view * sqrt(saturate(1.0 - dot(across, across))));
+                    body = smoothstep(1.0, 0.88, dist) * present;
+                    rim = body * smoothstep(0.5, 0.95, dist);
+                }
+                lilSlimeBubbleBody = body * strength;
+                float shine = rim * strength;
+                fd.col.a *= 1.0 - body * 0.35 * strength;
+                fd.col.rgb = lerp(fd.col.rgb, _SlimeBubbleColor.rgb, shine);
+                fd.col.a = lerp(fd.col.a, 1.0, shine);
+            }
+
+            //----------------------------------------------------------------------------------------------------------------------
+            // Runs before lighting: colour and opacity of the slime, lava blobs and bubbles.
+            void lilSlimeApply(inout lilFragData fd, float3 restPosition)
+            {
+                if(!_SlimeEnabled) return;
+                float3 baseColor = fd.col.rgb;
+                float facingViewer = saturate(dot(fd.N, fd.V));
+                float viewLight = pow(facingViewer, _SlimeFalloff);
+                float matcapLight = lilLuminance(LIL_SAMPLE_2D(_SlimeMatcap, sampler_SlimeMatcap, lilSlimeMatcapUV(fd.N, fd.positionWS)).rgb);
+                float lightness = lerp(viewLight, matcapLight, _SlimeMatcapAmount);
+                fd.col.rgb *= lerp(_SlimeEdgeColor.rgb, _SlimeCoreColor.rgb, lightness);
+                fd.col.a *= lerp(_SlimeEdgeAlpha, _SlimeCoreAlpha, lightness);
+
+                // Looking into the mesh from its far side would show the insides twice, so only front faces show them.
+                if(_SlimeInside && fd.facing < 0.0) return;
+                // Where this pixel sits in the space the bubbles and lava live in, and the direction to the eye there.
+                float3 anchored;
+                float3 view = fd.V;
+                float3 surfaceNormal = fd.N;
+                if(_SlimeFollowMesh)
+                {
+                    // Baked rest pose: the insides are fixed to the body and bend with every bone. The screen-space
+                    // change of the world and rest positions gives two matching edges of the surface in each space.
+                    lilSlimeW1 = ddx(fd.positionWS);
+                    lilSlimeW2 = ddy(fd.positionWS);
+                    lilSlimeR1 = ddx(restPosition);
+                    lilSlimeR2 = ddy(restPosition);
+                    float3 worldFace = cross(lilSlimeW1, lilSlimeW2);
+                    float3 restFace = cross(lilSlimeR1, lilSlimeR2);
+                    float worldArea = length(worldFace);
+                    float restArea = length(restFace);
+                    // No rest pose baked into this mesh (or a degenerate pixel): show the plain slime.
+                    if(worldArea < 1e-20 || restArea < 1e-20) return;
+                    lilSlimeW3 = worldFace / worldArea;
+                    lilSlimeR3 = restFace / restArea * sqrt(restArea / worldArea);
+                    lilSlimeFollowing = true;
+                    anchored = restPosition;
+                    view = normalize(lilSlimeRebase(fd.V, lilSlimeW1, lilSlimeW2, lilSlimeW3, lilSlimeR1, lilSlimeR2, lilSlimeR3));
+                    surfaceNormal = normalize(lilSlimeRebase(fd.N, lilSlimeW1, lilSlimeW2, lilSlimeW3, lilSlimeR1, lilSlimeR2, lilSlimeR3));
+                }
+                else
+                {
+                    // Anchored to the object's origin and world axes: right for things that don't bend.
+                    anchored = fd.positionWS - lilToAbsolutePositionWS(mul(LIL_MATRIX_M, float4(0.0, 0.0, 0.0, 1.0)).xyz);
+                }
+                // A ray through a rounded body is shortest near its outline, so the visible depth shrinks there.
+                float reach = _SlimeInsideDepth * facingViewer;
+                reach = lilSlimeLava(fd, baseColor, anchored, view, surfaceNormal, reach);
+                lilSlimeBubbles(fd, anchored, view, reach);
+            }
+
+            // Runs after lighting and premultiply, once per light: everything here is added on top as light.
+            void lilSlimeLight(inout lilFragData fd)
+            {
+                if(!_SlimeEnabled) return;
+                float3 L = normalize(fd.L + float3(0.0, 0.00001, 0.0));
+                float3 halfway = normalize(L + fd.V);
+                float3 added = 0.0;
+
+                // Bubble sparkle: a highlight on the near surface of each bubble and a fainter one from its far wall.
+                float sharpness = exp2(lerp(9.0, 3.0, _SlimeBubbleGlintSize));
+                float3 farWall = 2.0 * dot(lilSlimeBubbleNormal, fd.V) * fd.V - lilSlimeBubbleNormal;
+                float sparkle = pow(saturate(dot(lilSlimeBubbleNormal, halfway)), sharpness)
+                    + pow(saturate(dot(farWall, halfway)), sharpness) * 0.5;
+                added += sparkle * lilSlimeBubbleBody * _SlimeBubbleGlint * _SlimeBubbleColor.rgb;
+
+                // Lava blobs catch the light on the side facing it.
+                added += (saturate(dot(lilSlimeLavaNormal, L)) * 0.5 + pow(saturate(dot(lilSlimeLavaNormal, halfway)), 40.0) * 0.6)
+                    * lilSlimeLavaBlob * lilSlimeLavaTint;
+
+                // Light coming through from behind, strongest when looking towards the light; bubbles catch more of it.
+                float through = pow(saturate(dot(fd.V, -normalize(L + fd.N * 0.3))), lerp(12.0, 1.5, _SlimeTranslucencySpread));
+                added += through * (1.0 + lilSlimeBubbleBody * 2.0) * _SlimeTranslucency * _SlimeTranslucencyColor.rgb * fd.albedo;
+
+                fd.col.rgb += added * fd.lightColor;
+                #if !defined(LIL_PASS_FORWARDADD)
+                    fd.col.rgb += lilSlimeLavaTint * lilSlimeLavaBlob * _SlimeLavaGlow;
+                #endif
+            }

@@ -1,0 +1,23 @@
+Shader "lilToonSlime/Slime Transparent"
+{
+    Properties
+    {
+        lilProperties "Default"
+        lilProperties "DefaultTransparent"
+        lilProperties "SlimeProperties.lilblock"
+    }
+
+    HLSLINCLUDE
+        #define LIL_RENDER 2
+        #include "SlimeMacros.hlsl"
+    ENDHLSL
+
+    lilSubShaderInsert "SlimeFunctions.lilblock"
+    lilSubShaderTags {"RenderType" = "TransparentCutout" "Queue" = "AlphaTest+10"}
+    lilSubShaderBRP "DefaultTwoSide"
+    lilSubShaderLWRP "Default"
+    lilSubShaderURP "DefaultTwoSide"
+    lilSubShaderHDRP "DefaultTwoSide"
+
+    CustomEditor "*LIL_EDITOR_NAME*"
+}
