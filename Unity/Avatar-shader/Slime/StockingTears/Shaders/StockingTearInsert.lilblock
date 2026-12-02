@@ -1,0 +1,3 @@
+            // The slime functions (bundled copy, matching the version the tear was written against), then the stocking tear on top.
+            #include "Assets/StockingTears/Shaders/Slime/SlimeFunctions.lilblock"
+            #include "Assets/StockingTears/Shaders/StockingTearLilToon.hlsl"

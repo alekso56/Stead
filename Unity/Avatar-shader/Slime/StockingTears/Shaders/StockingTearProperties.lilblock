@@ -1,0 +1,23 @@
+        [Header(Stocking tears (set up by the stocking tear installer))]
+                        _Tear0                  ("Tear 0", Range(0, 1)) = 0
+                        _Tear1                  ("Tear 1", Range(0, 1)) = 0
+                        _Tear2                  ("Tear 2", Range(0, 1)) = 0
+                        _Tear3                  ("Tear 3", Range(0, 1)) = 0
+                        _Tear4                  ("Tear 4", Range(0, 1)) = 0
+                        _Tear5                  ("Tear 5", Range(0, 1)) = 0
+                        _Tear6                  ("Tear 6", Range(0, 1)) = 0
+                        _Tear7                  ("Tear 7", Range(0, 1)) = 0
+                        _Tear8                  ("Tear 8", Range(0, 1)) = 0
+                        _Tear9                  ("Tear 9", Range(0, 1)) = 0
+                        _Tear10                 ("Tear 10", Range(0, 1)) = 0
+                        _Tear11                 ("Tear 11", Range(0, 1)) = 0
+        [NoScaleOffset] _SpotData               ("Tear spots (made by the installer)", 2D) = "black" {}
+                        _TearHoleSize           ("Hole size", Range(0.3, 3)) = 1
+                        _TearRunLength          ("Run length", Range(0, 3)) = 1
+                        _TearJaggedness         ("Uneven edges", Range(0, 2)) = 1
+                        _TearStrongStrands      ("Strong strands that hold across a tear", Range(0, 8)) = 5
+                        _TearKnitSize           ("Knit size (stretched weave)", Range(0.5, 3)) = 1
+                        _TearStretchColor       ("Stretched yarns and stretch lines", Color) = (0.45, 0.6, 0.6, 0.45)
+                        _TearStrandColor        ("Strands", Color) = (0.5, 0.7, 0.7, 0.75)
+                        _TearEdgeColor          ("Rolled edge", Color) = (0.35, 0.45, 0.45, 0.6)
+                        _TearEdgeWidth          ("Rolled edge width (metres)", Range(0, 0.004)) = 0.0007
