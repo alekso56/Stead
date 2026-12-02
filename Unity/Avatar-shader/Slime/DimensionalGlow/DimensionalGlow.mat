@@ -1,0 +1,47 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: DimensionalGlow
+  m_Shader: {fileID: 4800000, guid: aacff2f3d38d2e947b1bd96dbdc2f8ef, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs: []
+    m_Ints: []
+    m_Floats:
+    - _AboveHem: 0.4
+    - _BreathSeconds: 9
+    - _ColorDrift: 0.04
+    - _Depth: 0.6
+    - _DriftSpeed: 0.015
+    - _EdgeFade: 0.3
+    - _FacingFade: 0.65
+    - _Falloff: 5.5
+    - _FlowSpeed: 0.35
+    - _GapInfluence: 0.6
+    - _Intensity: 0.5
+    - _NebulaStrength: 0.6
+    - _SeamStrength: 0.5
+    - _StarDensity: 45
+    - _StarStrength: 1.2
+    m_Colors:
+    - _ColorA: {r: 0.19999996, g: 0.95, b: 1, a: 1}
+    - _ColorB: {r: 0.65, g: 0.29999998, b: 1, a: 1}
+    - _ColorC: {r: 1, g: 0.34999996, b: 0.8, a: 1}
+  m_BuildTextureStacks: []

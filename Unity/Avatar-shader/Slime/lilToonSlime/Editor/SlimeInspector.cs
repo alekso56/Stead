@@ -29,7 +29,6 @@ namespace lilToonSlime
         private MaterialProperty bubbleSway;
         private MaterialProperty inside;
         private MaterialProperty insideDepth;
-        private MaterialProperty followMesh;
         private MaterialProperty bubbleGlint;
         private MaterialProperty bubbleGlintSize;
         private MaterialProperty translucency;
@@ -41,10 +40,13 @@ namespace lilToonSlime
         private MaterialProperty lavaFill;
         private MaterialProperty lavaSpeed;
         private MaterialProperty lavaGlow;
+        private MaterialProperty lavaAudioLink;
+        private MaterialProperty lavaAudioBand;
 
         protected override void LoadCustomProperties(MaterialProperty[] props, Material material)
         {
             isCustomShader = true;
+            allProps = props;
             isShowRenderMode = false;
             slimeEnabled = FindProperty("_SlimeEnabled", props);
             coreColor = FindProperty("_SlimeCoreColor", props);
@@ -65,7 +67,6 @@ namespace lilToonSlime
             bubbleSway = FindProperty("_SlimeBubbleSway", props);
             inside = FindProperty("_SlimeInside", props);
             insideDepth = FindProperty("_SlimeInsideDepth", props);
-            followMesh = FindProperty("_SlimeFollowMesh", props);
             bubbleGlint = FindProperty("_SlimeBubbleGlint", props);
             bubbleGlintSize = FindProperty("_SlimeBubbleGlintSize", props);
             translucency = FindProperty("_SlimeTranslucency", props);
@@ -77,6 +78,58 @@ namespace lilToonSlime
             lavaFill = FindProperty("_SlimeLavaFill", props);
             lavaSpeed = FindProperty("_SlimeLavaSpeed", props);
             lavaGlow = FindProperty("_SlimeLavaGlow", props);
+            lavaAudioLink = FindProperty("_SlimeLavaAudioLink", props);
+            lavaAudioBand = FindProperty("_SlimeLavaAudioBand", props);
+        }
+
+        private static bool isShowWater = false;
+        private static bool isShowTouch = false;
+        private MaterialProperty[] allProps;
+
+        private void Prop(string name, string label)
+        {
+            var p = FindProperty(name, allProps, false);
+            if(p != null) m_MaterialEditor.ShaderProperty(p, label);
+        }
+
+        // Water on the surface (WaterHit) and, on the Skin Touch variant of the shader, Skin Touch by DocMe.
+        private void DrawWaterHit()
+        {
+            if(allProps == null) return;
+            var enabled = FindProperty("_WaterHitEnabled", allProps, false);
+            if(enabled != null)
+            {
+                isShowWater = lilToon.lilEditorGUI.Foldout("WaterHit (water on the surface)", isShowWater);
+                if(isShowWater)
+                {
+                    EditorGUILayout.BeginVertical(lilToon.lilEditorGUI.boxOuter);
+                    EditorGUILayout.HelpBox(enabled.floatValue > 0.5f
+                        ? "This material holds water. Set the look here; the installer manages the rest. Flow settings are on Water.mat."
+                        : "Water is off for this material. Run Tools > AstraAva > WaterHit Installer on the avatar; these look settings are then used by its copies.", MessageType.None);
+                    Prop("_WaterHitSlime", "Water <-> Slime");
+                    Prop("_WaterHitColor", "Slime colour");
+                    Prop("_WaterHitBeadHeight", "Bead height (m)");
+                    Prop("_WaterHitDarken", "Wet darkening");
+                    Prop("_WaterHitGloss", "Wet gloss");
+                    Prop("_WaterHitPassThrough", "Let nozzle water pass through (hair)");
+                    EditorGUILayout.EndVertical();
+                }
+            }
+            if(FindProperty("_DocMeSkinTouch", allProps, false) != null)
+            {
+                isShowTouch = lilToon.lilEditorGUI.Foldout("Skin Touch (by DocMe)", isShowTouch);
+                if(isShowTouch)
+                {
+                    EditorGUILayout.BeginVertical(lilToon.lilEditorGUI.boxOuter);
+                    EditorGUILayout.HelpBox("Presets and the other options are on the DocMe Skin Touch component on the avatar.", MessageType.None);
+                    Prop("_DocMeSkinTouch", "Enable");
+                    Prop("_DST_DepthCM", "Dent depth (cm)");
+                    Prop("_DST_ThicknessCM", "Flesh thickness (cm)");
+                    Prop("_DST_SpreadCM", "Spread (cm)");
+                    Prop("_DST_Mask", "Mask");
+                    EditorGUILayout.EndVertical();
+                }
+            }
         }
 
         private const int SlimeRenderQueue = 2460;
@@ -109,6 +162,7 @@ namespace lilToonSlime
                 }
             }
 
+            DrawWaterHit();
             isShowSlime = lilToon.lilEditorGUI.Foldout("Slime", isShowSlime);
             if(!isShowSlime) return;
 
@@ -135,12 +189,16 @@ namespace lilToonSlime
                 {
                     m_MaterialEditor.ShaderProperty(insideDepth, insideDepth.displayName);
                 }
-                EditorGUILayout.HelpBox("On a body that moves, bubbles and lava have to be fixed to the mesh or the limbs slide through them. Baking saves the current pose into a copy of each mesh that uses this material (do it in the rest pose).", MessageType.None);
-                m_MaterialEditor.ShaderProperty(followMesh, followMesh.displayName);
-                if(GUILayout.Button("Bake rest pose so they follow the body"))
+                MaterialProperty followMesh = FindProperty("_SlimeFollowMesh", allProps, false);
+                if(followMesh != null)
                 {
-                    int baked = SlimeRestPoseBaker.Bake(selected);
-                    EditorUtility.DisplayDialog("Slime", baked > 0 ? "Baked " + baked + " renderer(s). Bubbles and lava now follow the body." : "No renderer in the open scene uses this material.", "OK");
+                    EditorGUILayout.HelpBox("On a body that moves, bubbles and lava have to be fixed to the mesh or the limbs slide through them. Baking saves the current pose into a copy of each mesh that uses this material (do it in the rest pose). It uses the mesh's UV2 and UV3.", MessageType.None);
+                    m_MaterialEditor.ShaderProperty(followMesh, followMesh.displayName);
+                    if(GUILayout.Button("Bake rest pose so they follow the body"))
+                    {
+                        int baked = SlimeRestPoseBaker.Bake(selected);
+                        EditorUtility.DisplayDialog("Slime", baked > 0 ? "Baked " + baked + " renderer(s). Bubbles and lava now follow the body." : "No renderer in the open scene uses this material.", "OK");
+                    }
                 }
                 lilToon.lilEditorGUI.DrawLine();
                 EditorGUILayout.HelpBox("Bubbles drift upwards inside the slime. Set Bubbles to 0 to turn them off.", MessageType.None);
@@ -170,6 +228,12 @@ namespace lilToonSlime
                     m_MaterialEditor.ShaderProperty(lavaFill, lavaFill.displayName);
                     m_MaterialEditor.ShaderProperty(lavaSpeed, lavaSpeed.displayName);
                     m_MaterialEditor.ShaderProperty(lavaGlow, lavaGlow.displayName);
+                    m_MaterialEditor.ShaderProperty(lavaAudioLink, lavaAudioLink.displayName);
+                    using(new EditorGUI.DisabledScope(lavaAudioLink.floatValue == 0))
+                    {
+                        m_MaterialEditor.ShaderProperty(lavaAudioBand, lavaAudioBand.displayName);
+                    }
+                    EditorGUILayout.HelpBox("With AudioLink in the world, the lava rises faster while the chosen band is loud and keeps its own pace in silence. Without AudioLink it just rises at its speed.", MessageType.None);
                 }
             }
             EditorGUILayout.EndVertical();

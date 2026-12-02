@@ -1,0 +1,79 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: SlimeCore
+  m_Shader: {fileID: 4800000, guid: 7f9493c49be7e6f4aad6a4522b627f47, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords:
+  - _OPAQUEMODE_ON
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: 1999
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _GemMatCap:
+        m_Texture: {fileID: 2800000, guid: 7e8d116dbf3a41d4da5043ea5c9fe0ab, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _GemNormal:
+        m_Texture: {fileID: 2800000, guid: ab62ec6a0f1a57349ab23bd2f7d28449, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _RimMatCap:
+        m_Texture: {fileID: 2800000, guid: d52ce43dad0c07d4ba39d794d17f4639, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _CoreRadius: 0.6
+    - _Cull: 2
+    - _FlareInterval: 7
+    - _GemMatCapStrength: 1
+    - _GemNormalStrength: 0.59
+    - _GemNormalTiling: 0.8
+    - _GlowIntensity: 0.6
+    - _HaloStrength: 0.1
+    - _HeartbeatBpm: 40
+    - _InteriorAmount: 0.25
+    - _NucleusIntensity: 1.2
+    - _NucleusRadius: 0.22
+    - _OpaqueMode: 1
+    - _Reach: 0.9
+    - _ReachPull: 0
+    - _RimMatCapStrength: 0.25
+    - _SweepStrength: 0.15
+    - _SwirlSpeed: 0.9
+    - _TendrilCount: 6
+    - _TendrilOpacity: 0.35
+    - _TendrilThickness: 0.7
+    - _UseSceneDepth: 0
+    - _VolumeScale: 2.4525526
+    - _Wobble: 0.02
+    - _ZTest: 4
+    - _ZWrite: 1
+    m_Colors:
+    - _CoreHotColor: {r: 1, g: 0.55, b: 0.6, a: 1}
+    - _GemEmission: {r: 0.027, g: 0.004, b: 0, a: 1}
+    - _GlowColor: {r: 1, g: 0.12, b: 0.3, a: 1}
+    - _NucleusColor: {r: 1, g: 0.05, b: 0.05, a: 1}
+    - _ReachToward: {r: 0, g: 0, b: 0, a: 0}
+    - _SeenThroughTint: {r: 0.35, g: 0.75, b: 0.7, a: 0}
+    - _SlimeColor: {r: 0.05, g: 0, b: 0.02, a: 1}
+    - _SlimeDeepColor: {r: 0.03, g: 0, b: 0.01, a: 1}
+    - _TendrilColor: {r: 0.45, g: 0.02, b: 0.07, a: 1}
+    - _TendrilGlowColor: {r: 0.9, g: 0.2, b: 0.4, a: 1}
+    - _TendrilSpread: {r: 1, g: 1, b: 0.8, a: 0}
+  m_BuildTextureStacks: []

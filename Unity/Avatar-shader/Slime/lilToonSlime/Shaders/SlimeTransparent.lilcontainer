@@ -14,7 +14,7 @@ Shader "lilToonSlime/Slime Transparent"
 
     lilSubShaderInsert "SlimeFunctions.lilblock"
     lilSubShaderTags {"RenderType" = "TransparentCutout" "Queue" = "AlphaTest+10"}
-    lilSubShaderBRP "DefaultTwoSide"
+    lilSubShaderBRP "SlimeTwoSide.lilblock"
     lilSubShaderLWRP "Default"
     lilSubShaderURP "DefaultTwoSide"
     lilSubShaderHDRP "DefaultTwoSide"

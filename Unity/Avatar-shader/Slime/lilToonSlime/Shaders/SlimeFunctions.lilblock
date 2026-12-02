@@ -4,6 +4,7 @@
             static float lilSlimeLavaBlob = 0.0;
             static float3 lilSlimeLavaNormal = float3(0.0, 0.0, 1.0);
             static float3 lilSlimeLavaTint = float3(1.0, 1.0, 1.0);
+            static float lilSlimeLavaRise = 0.0;
             // When the insides follow the mesh they live in its baked rest pose. These are matching axes of the same
             // little patch of surface in the world (W) and in the rest pose (R), used to carry directions across.
             static bool lilSlimeFollowing = false;
@@ -58,10 +59,54 @@
             }
 
             //----------------------------------------------------------------------------------------------------------------------
+            // AudioLink (https://github.com/llealloo/vrc-udon-audio-link). Its texture is declared here only when lilToon's own
+            // AudioLink feature (or the AudioLink package) hasn't declared it already.
+            #if !defined(LIL_FEATURE_AUDIOLINK) && !defined(LIL_FEATURE_AUDIOLINK_PACKAGE) && !defined(AUDIOLINK_CGINC_INCLUDED)
+                TEXTURE2D_FLOAT(_AudioTexture);
+                float4 _AudioTexture_TexelSize;
+            #endif
+
+            bool lilSlimeAudioLinkAvailable()
+            {
+                #if defined(LIL_LWTEX) || defined(AUDIOLINK_STANDARD_INDEXING)
+                    return _AudioTexture_TexelSize.z > 16;
+                #else
+                    uint width, height;
+                    _AudioTexture.GetDimensions(width, height);
+                    return width > 16;
+                #endif
+            }
+
+            // AudioLink's chronotensity for a band (0 bass .. 3 treble): a time that runs on while the band is loud and
+            // stands still in silence, never backwards (its first kind, at ALPASS_CHRONOTENSITY = (16, 28)).
+            float lilSlimeAudioChrono(uint band)
+            {
+                uint2 texel = uint2(16, 28 + min(band, 3u));
+                #if defined(LIL_LWTEX) || defined(AUDIOLINK_STANDARD_INDEXING)
+                    uint4 raw = (uint4)tex2Dlod(_AudioTexture, float4((float2(texel) + 0.5) * _AudioTexture_TexelSize.xy, 0.0, 0.0));
+                #else
+                    uint4 raw = (uint4)_AudioTexture.Load(int3(texel, 0));
+                #endif
+                return (raw.x + raw.y * 1024u + raw.z * 1048576u + raw.w * 1073741824u) / 100000.0;
+            }
+
+            // How far the lava has risen: time times speed, and with AudioLink in the world the music pushes it on further.
+            // Without AudioLink (or with the speed-up at 0) it is exactly the plain timed rise.
+            float lilSlimeLavaTime()
+            {
+                float time = LIL_TIME;
+                if(_SlimeLavaAudioLink > 0.0 && lilSlimeAudioLinkAvailable())
+                {
+                    time += lilSlimeAudioChrono((uint)_SlimeLavaAudioBand) * _SlimeLavaAudioLink;
+                }
+                return time * _SlimeLavaSpeed;
+            }
+
+            //----------------------------------------------------------------------------------------------------------------------
             // Lava lamp: large blobs rise while a finer set sinks through them, so they stretch, merge and split.
             float lilSlimeLavaField(float3 p)
             {
-                float rise = LIL_TIME * _SlimeLavaSpeed;
+                float rise = lilSlimeLavaRise;
                 float3 tall = p * float3(1.0, 0.6, 1.0);
                 float large = lilSlimeNoise(tall - float3(0.0, rise, 0.0));
                 float fine = lilSlimeNoise(tall * 1.9 + float3(13.1, rise * 0.7, 7.7));
@@ -75,6 +120,7 @@
                 lilSlimeLavaTint = baseColor * _SlimeLavaColor.rgb;
                 float strength = _SlimeLavaAmount * _SlimeLavaColor.a;
                 if(strength <= 0.0) return reach;
+                lilSlimeLavaRise = lilSlimeLavaTime();
                 // A ray through the inside crosses much more lava than the surface alone shows, so it needs a higher bar.
                 float threshold = _SlimeInside ? lerp(0.82, 0.56, _SlimeLavaFill) : lerp(0.75, 0.3, _SlimeLavaFill);
                 float3 origin = anchored * _SlimeLavaScale;
@@ -279,3 +325,256 @@
                     fd.col.rgb += lilSlimeLavaTint * lilSlimeLavaBlob * _SlimeLavaGlow;
                 #endif
             }
+
+            // Skin Touch by DocMe (https://docme.booth.pm): only compiled into 'Slime Transparent Skin Touch'.
+            // Its vertex copy shares a lilToon hook with WaterHit, so it is passed on through SLIME_DST_VERT_COPY.
+            #if defined(SLIME_SKINTOUCH)
+                #include "Assets/DocMe/SkinTouch/LilToon/Shaders/custom_insert.hlsl"
+                // Back-face pre-pass: keep the dent itself (vertex) but leave out its shading. The inside of the slime barely
+                // shows it, and it is by far the slowest part of this shader to compile.
+                #if defined(LIL_TRANSPARENT_PRE)
+                    #undef LIL_CUSTOM_V2F_MEMBER
+                    #undef LIL_CUSTOM_VERT_COPY
+                    #undef BEFORE_UNPACK_V2F
+                    #undef BEFORE_MAIN
+                    #undef BEFORE_ALPHAMASK
+                #endif
+                #if (defined(DST_ON) || !defined(LIL_INPUT_OPTIMIZED)) && (defined(LIL_PASS_FORWARD) || defined(LIL_PASS_FORWARDADD)) && !defined(LIL_OUTLINE) && !defined(LIL_TRANSPARENT_PRE)
+                    // Skin Touch's two members are in this pass's v2f (declared again, with the rest pose, at the end of this file).
+                    #define SLIME_DST_V2F
+                    #define SLIME_DST_VERT_COPY LIL_V2F_OUT_BASE.dstOriginalWS = dstOriginalWS; LIL_V2F_OUT_BASE.dstTangentWS = dstTangentWS;
+                #endif
+            #endif
+            #if !defined(SLIME_DST_VERT_COPY)
+                #define SLIME_DST_VERT_COPY
+            #endif
+
+            // WaterHit (kept in this file on purpose: a separate include can go missing when a project already has an older copy of this shader).
+//----------------------------------------------------------------------------------------------------------------------
+// WaterHit for lilToonSlime (inserted into every pass after lil_common, before the pass code).
+//
+// Two capture cameras sit in the chest (orthographic, ~1 cm frustum). Under them this material's OWN forward pass
+// draws itself unwrapped in UV0 (placed in this mesh's atlas region) and writes, instead of a colour:
+//   velocity camera (far 0.0137): downhill velocity of the current pose  RG = atlas units per metre, B = 1 valid
+//   position camera (far 0.0139): world position RGB, A = packed world normal (>0 valid)
+// The capture texture holds two atlases: main pass -> left half, pre-pass -> mirrored right half (catches the
+// triangles the main pass culls). Every other camera renders the material normally, plus water beads and wet
+// gloss read from the water simulation (_WaterHitWater, a CRT in atlas space).
+//----------------------------------------------------------------------------------------------------------------------
+
+int lilWaterHitCaptureKind()
+{
+    if(!_WaterHitEnabled || unity_OrthoParams.w < 0.5) return 0;
+    float f = _ProjectionParams.z;
+    if(abs(f - 0.0137) < 0.00008) return 1;
+    if(abs(f - 0.0139) < 0.00008) return 2;
+    // drip cameras: top-down views with far planes x.xx53 (falling water sources) and x.xx59 (where it lands)
+    if(f > 1.0)
+    {
+        float s = frac(f * 100.0);
+        if(abs(s - 0.53) < 0.015) return 3;
+        if(abs(s - 0.59) < 0.015) return 4;
+    }
+    return 0;
+}
+
+float2 lilWaterHitAtlas(float2 uv)
+{
+    return _WaterHitAtlasRect.xy + (uv - _WaterHitUVRect.xy) / _WaterHitUVRect.zw * _WaterHitAtlasRect.zw;
+}
+
+float4 lilWaterHitVertex(float4 positionCS, float2 uv)
+{
+    // Hair: invisible to the nozzles' depth views (orthographic, far plane x.xx37), so water reaches the face under it
+    if(_WaterHitPassThrough && unity_OrthoParams.w > 0.5 && _ProjectionParams.z > 0.3 && (abs(frac(_ProjectionParams.z * 100.0) - 0.37) < 0.02 || abs(frac(_ProjectionParams.z * 100.0) - 0.53) < 0.015 || abs(frac(_ProjectionParams.z * 100.0) - 0.59) < 0.015)) return 0.0/0.0;
+    int kind = lilWaterHitCaptureKind();
+    if(kind == 0) return positionCS;
+    #if defined(LIL_PASS_FORWARDADD) || defined(LIL_OUTLINE)
+        return 0.0/0.0;
+    #else
+        if(kind >= 3)
+        {
+            // Drip cameras: drawn in place (main pass only). Depth is squeezed to the very front so hair, props
+            // and the world never hide these surfaces. The source view is mirrored, which flips the winding,
+            // so back-face culling keeps the undersides there and the upward-facing surfaces in the other view.
+            #if defined(LIL_TRANSPARENT_PRE)
+                return 0.0/0.0;
+            #else
+                if(kind == 3) positionCS.x = -positionCS.x;
+                #if defined(UNITY_REVERSED_Z)
+                    positionCS.z = positionCS.z * 0.001 + 0.999 * positionCS.w;
+                #else
+                    positionCS.z = positionCS.z * 0.001 - 0.999 * positionCS.w;
+                #endif
+                return positionCS;
+            #endif
+        }
+        float2 a = lilWaterHitAtlas(uv);
+        #if defined(LIL_TRANSPARENT_PRE)
+            float2 t = float2(1.0 - a.x * 0.5, a.y);
+        #else
+            float2 t = float2(a.x * 0.5, a.y);
+        #endif
+        float2 c = t * 2.0 - 1.0;
+        c.y *= _ProjectionParams.x;
+        return float4(c, 0.5, 1.0);
+    #endif
+}
+
+float lilWaterHitPackNormal(float3 n)
+{
+    n /= (abs(n.x) + abs(n.y) + abs(n.z) + 1e-6);
+    float2 o = n.z >= 0.0 ? n.xy : (1.0 - abs(n.yx)) * float2(n.x >= 0.0 ? 1.0 : -1.0, n.y >= 0.0 ? 1.0 : -1.0);
+    float2 q = floor(saturate(o * 0.5 + 0.5) * 4095.0 + 0.5);
+    return 1.0 + q.x * 4096.0 + q.y;
+}
+
+float4 lilWaterHitCaptureOutput(float2 uv, float3 positionWS, float3 normalWS, int kind)
+{
+    if(kind >= 3)
+    {
+        float3 Pw  = lilToAbsolutePositionWS(positionWS);
+        float3 rel = Pw - _WorldSpaceCameraPos;
+        float t = dot(rel, -LIL_MATRIX_V[2].xyz);                 // distance below the drip camera
+        if(kind == 3)
+        {
+            // source: an underside that is letting water go this frame (amount per horizontal area)
+            float3 n = normalize(normalWS);
+            if(n.y > -0.15) discard;
+            float q = _WaterHitWater.SampleLevel(sampler_WaterHitWater, lilWaterHitAtlas(uv), 0).a;
+            if(q <= 0.00005) discard;
+            return float4(q / max(-n.y, 0.2), t, 12345.0, 1.0);
+        }
+        // receiver: the highest surface below a source in the same column
+        float2 suv = float2(dot(rel, LIL_MATRIX_V[0].xyz) / unity_OrthoParams.x, dot(rel, LIL_MATRIX_V[1].xyz) / unity_OrthoParams.y) * 0.5 + 0.5;
+        uint dw = 0, dh = 0; _WaterHitDripSrc.GetDimensions(dw, dh);
+        float4 A = _WaterHitDripSrc.Load(int3((1.0 - suv.x) * dw, suv.y * dh, 0));
+        if(abs(A.b - 12345.0) > 0.5 || t < A.g + 0.004) discard;
+        return float4(A.r, t, 12345.0, 1.0);
+    }
+    float3 P = lilToAbsolutePositionWS(positionWS);
+    if(kind == 2) return float4(P, lilWaterHitPackNormal(normalize(normalWS)));
+    float2 auv = lilWaterHitAtlas(uv);
+    float2 dx = ddx(auv), dy = ddy(auv);
+    float3 Px = ddx(P),   Py = ddy(P);
+    float det = dx.x * dy.y - dx.y * dy.x;
+    if(abs(det) < 1e-14) return 0.0;
+    float3 Pu = (Px * dy.y - Py * dx.y) / det;
+    float3 Pv = (Py * dx.x - Px * dy.x) / det;
+    float a = dot(Pu, Pu), b = dot(Pu, Pv), c = dot(Pv, Pv);
+    float bu = -Pu.y, bv = -Pv.y;
+    float D = a * c - b * b;
+    if(abs(D) < 1e-14) return 0.0;
+    // A = surface area (m²) per atlas unit², so the water sim can turn drops/m² into drops per texel
+    return float4((c * bu - b * bv) / D, (a * bv - b * bu) / D, 1.0, length(cross(Pu, Pv)));
+}
+
+float3 lilWaterHitEnv(float3 R)
+{
+    #if defined(LIL_BRP)
+        half4 c = UNITY_SAMPLE_TEXCUBE_LOD(unity_SpecCube0, R, 1.0);
+        return DecodeHDR(c, unity_SpecCube0_HDR);
+    #else
+        return 0.5;
+    #endif
+}
+
+// Normal view: beads + wet gloss from the water simulation, drawn on the skin itself.
+void lilWaterHitShade(inout lilFragData fd)
+{
+    if(!_WaterHitEnabled) return;
+    float2 a  = lilWaterHitAtlas(fd.uv0);
+    float3 P  = fd.positionWS;
+    float2 ax = ddx(a), ay = ddy(a);
+    float3 Px = ddx(P), Py = ddy(P);
+
+    if(_WaterHitDebugDots)
+    {
+        int count = (int)_WaterHitDropCount;
+        [loop] for(int k = 0; k < count; k++)
+        {
+            float4 s = _WaterHitDrops.SampleLevel(sampler_WaterHitDrops, float2((k + 0.5) / _WaterHitDropCount, 0.5), 0);
+            if(s.a > 0.5 && length(a - s.xy) < _WaterHitDotSize) { fd.col = float4(1.0, 0.08, 0.08, 1.0); return; }
+        }
+    }
+
+    // The water is read slightly blurred (centre + four diagonal taps): the simulation's texels are a few millimetres
+    // wide, and drawn one-to-one they show as a grid of hard squares from close by, which reads as static in a headset.
+    float e = _WaterHitWater_TexelSize.x;
+    float4 w = _WaterHitWater.SampleLevel(sampler_WaterHitWater, a, 0) * 0.34
+             + (_WaterHitWater.SampleLevel(sampler_WaterHitWater, a + float2( e,  e) * 0.9, 0)
+              + _WaterHitWater.SampleLevel(sampler_WaterHitWater, a + float2(-e,  e) * 0.9, 0)
+              + _WaterHitWater.SampleLevel(sampler_WaterHitWater, a + float2( e, -e) * 0.9, 0)
+              + _WaterHitWater.SampleLevel(sampler_WaterHitWater, a + float2(-e, -e) * 0.9, 0)) * 0.165;
+    if(w.r < 0.03 && w.g < 0.01 && w.b < 0.01) return;
+
+    float stp = e * 1.5;
+    float hx = (_WaterHitWater.SampleLevel(sampler_WaterHitWater, a + float2(stp, 0), 0).r - _WaterHitWater.SampleLevel(sampler_WaterHitWater, a - float2(stp, 0), 0).r) / (2.0 * stp);
+    float hy = (_WaterHitWater.SampleLevel(sampler_WaterHitWater, a + float2(0, stp), 0).r - _WaterHitWater.SampleLevel(sampler_WaterHitWater, a - float2(0, stp), 0).r) / (2.0 * stp);
+
+    // surface tangents per atlas unit -> world-space gradient of the water height
+    float det = ax.x * ay.y - ax.y * ay.x;
+    float3 g = 0.0;
+    if(abs(det) > 1e-14)
+    {
+        float3 Pu = (Px * ay.y - Py * ax.y) / det;
+        float3 Pv = (Py * ax.x - Px * ay.x) / det;
+        g = hx * Pu / max(dot(Pu, Pu), 1e-10) + hy * Pv / max(dot(Pv, Pv), 1e-10);
+    }
+    float3 N = normalize(fd.N - g * _WaterHitBeadHeight);
+
+    float bead = smoothstep(0.3, 1.3, w.r);
+    float film = smoothstep(0.08, 0.7, w.g);
+    float3 V = fd.V;
+    float3 H = normalize(fd.L + V);
+    float nv = saturate(dot(N, V));
+    float F  = 0.02 + 0.98 * pow(1.0 - nv, 5.0);
+    float nh = saturate(dot(N, H));
+    float3 hl  = (pow(nh, 180.0) * 2.5 + pow(nh, 40.0) * 0.3) * fd.lightColor;      // broad enough to match in both eyes
+    float3 env = lilWaterHitEnv(reflect(-V, N));
+    float3 tint = lerp(float3(1.0, 1.0, 1.0), _WaterHitColor.rgb, _WaterHitSlime);
+
+    float3 under   = fd.col.rgb * (1.0 - _WaterHitDarken * film);
+    float3 beadCol = under * lerp(0.7, 1.3, nv) * tint + env * F * 1.3 + hl;
+    float3 filmCol = under + (env * F * 0.7 + hl * 0.4) * film * _WaterHitGloss;
+    fd.col.rgb = lerp(filmCol, beadCol, bead);
+    // impact: a brief bright splash where a drop just landed
+    float splash = saturate(w.b);
+    fd.col.rgb += splash * splash * (fd.lightColor * 0.6 + env * 0.4);
+    fd.col.a = max(fd.col.a, max(bead * 0.5, splash * 0.6));
+}
+
+//----------------------------------------------------------------------------------------------------------------------
+// What the vertex shader hands the pixel shader, in the forward passes (the only ones that run lilSlimeApply):
+//   Skin Touch's two members (when it is on in this pass), then the baked rest pose (UV2 xy, UV3 x) that lets bubbles
+//   and lava follow the body. SLIME_VERT_COPY fills them and moves the vertex for WaterHit's capture cameras.
+// A variant that adds its own members (the tearable stockings) redefines LIL_CUSTOM_V2F_MEMBER with these first,
+// then its own after them (next free id: 3 with SLIME_DST_V2F, else 1), and ends its copy with SLIME_VERT_COPY.
+//----------------------------------------------------------------------------------------------------------------------
+
+#if defined(LIL_PASS_FORWARD) || defined(LIL_PASS_FORWARDADD)
+    #if defined(LIL_CUSTOM_V2F_MEMBER)
+        #undef LIL_CUSTOM_V2F_MEMBER
+    #endif
+    #if defined(SLIME_DST_V2F)
+        #define LIL_CUSTOM_V2F_MEMBER(id0,id1,id2,id3,id4,id5,id6,id7) \
+            float3 dstOriginalWS : TEXCOORD##id0; \
+            float4 dstTangentWS : TEXCOORD##id1; \
+            float3 slimeRest : TEXCOORD##id2;
+    #else
+        #define LIL_CUSTOM_V2F_MEMBER(id0,id1,id2,id3,id4,id5,id6,id7) \
+            float3 slimeRest : TEXCOORD##id0;
+    #endif
+    #define SLIME_VERT_COPY \
+        SLIME_DST_VERT_COPY \
+        LIL_V2F_OUT_BASE.slimeRest = float3(input.uv2.xy, input.uv3.x); \
+        LIL_V2F_OUT_BASE.positionCS = lilWaterHitVertex(LIL_V2F_OUT_BASE.positionCS, input.uv0);
+    #if defined(LIL_CUSTOM_VERT_COPY)
+        #undef LIL_CUSTOM_VERT_COPY
+    #endif
+    #define LIL_CUSTOM_VERT_COPY SLIME_VERT_COPY
+    #if !defined(LIL_PASS_FORWARDADD)
+        #define BEFORE_ANIMATE_MAIN_UV { int whKind = lilWaterHitCaptureKind(); if(whKind != 0) return lilWaterHitCaptureOutput(fd.uv0, fd.positionWS, input.normalWS, whKind); }
+        #define BEFORE_OUTPUT lilWaterHitShade(fd);
+    #endif
+#endif

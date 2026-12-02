@@ -1,0 +1,29 @@
+// lilToonSlime with Skin Touch by DocMe (https://docme.booth.pm) merged in. Needs DocMe Skin Touch installed.
+// SkinTouchProperties.lilblock is a copy of DocMe's lilCustomShaderProperties.lilblock: copy it again after updating Skin Touch.
+Shader "lilToonSlime/Slime Transparent Skin Touch"
+{
+    Properties
+    {
+        lilProperties "Default"
+        lilProperties "DefaultTransparent"
+        lilProperties "SlimeProperties.lilblock"
+        lilProperties "SkinTouchProperties.lilblock"
+    }
+
+    HLSLINCLUDE
+        #define LIL_RENDER 2
+        #define SLIME_SKINTOUCH
+        #include_with_pragmas "Assets/DocMe/SkinTouch/LilToon/Shaders/custom_keywords.hlsl"
+        #include "Assets/DocMe/SkinTouch/LilToon/Shaders/custom.hlsl"
+        #include "SlimeMacros.hlsl"
+    ENDHLSL
+
+    lilSubShaderInsert "SlimeFunctions.lilblock"
+    lilSubShaderTags {"RenderType" = "TransparentCutout" "Queue" = "AlphaTest+10"}
+    lilSubShaderBRP "SlimeTwoSide.lilblock"
+    lilSubShaderLWRP "Default"
+    lilSubShaderURP "DefaultTwoSide"
+    lilSubShaderHDRP "DefaultTwoSide"
+
+    CustomEditor "*LIL_EDITOR_NAME*"
+}

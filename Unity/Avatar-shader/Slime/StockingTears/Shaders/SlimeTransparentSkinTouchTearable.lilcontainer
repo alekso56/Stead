@@ -1,0 +1,33 @@
+// lilToonSlime "Slime Transparent Skin Touch" with stocking tears built in. Only the stockings use it (the
+// stocking tear installer switches their materials to it and back); everything else keeps the original shader.
+// The slime pieces are a bundled copy in Slime/, so the tearable shader does not depend on which version of
+// lilToonSlime a project has in Assets/SlimeRain. Skin Touch is still read from Assets/DocMe.
+// StockingTearInsert.lilblock adds the tear on top of SlimeFunctions.lilblock.
+Shader "lilToonSlime/Slime Transparent Skin Touch Tearable"
+{
+    Properties
+    {
+        lilProperties "Default"
+        lilProperties "DefaultTransparent"
+        lilProperties "Slime/SlimeProperties.lilblock"
+        lilProperties "Slime/SkinTouchProperties.lilblock"
+        lilProperties "StockingTearProperties.lilblock"
+    }
+
+    HLSLINCLUDE
+        #define LIL_RENDER 2
+        #define SLIME_SKINTOUCH
+        #include_with_pragmas "Assets/DocMe/SkinTouch/LilToon/Shaders/custom_keywords.hlsl"
+        #include "Assets/DocMe/SkinTouch/LilToon/Shaders/custom.hlsl"
+        #include "Assets/StockingTears/Shaders/Slime/SlimeMacros.hlsl"
+    ENDHLSL
+
+    lilSubShaderInsert "StockingTearInsert.lilblock"
+    lilSubShaderTags {"RenderType" = "TransparentCutout" "Queue" = "AlphaTest+10"}
+    lilSubShaderBRP "Slime/SlimeTwoSide.lilblock"
+    lilSubShaderLWRP "Default"
+    lilSubShaderURP "DefaultTwoSide"
+    lilSubShaderHDRP "DefaultTwoSide"
+
+    CustomEditor "*LIL_EDITOR_NAME*"
+}
