@@ -56,20 +56,11 @@ static async Task<NamedPipeClientStream> ConnectToBridgeAsync(string directory)
         }
         catch (TimeoutException)
         {
-            // Start the service when the initial pipe probe finds no available instance.
+            // Start the Bridge when the initial pipe probe finds no available instance.
         }
 
-        var executable = Path.Combine(AppContext.BaseDirectory, "Rmb.Bridge.exe");
-        using var service = Process.Start(new ProcessStartInfo(executable, ["serve", "--data-dir", directory])
-        {
-            WorkingDirectory = AppContext.BaseDirectory,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            // The service must never inherit the shim's MCP stdio handles.
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-        }) ?? throw new IOException("Could not start the Bridge service.");
+        using var service = Process.Start(BridgeStart.For(AppContext.BaseDirectory, directory))
+            ?? throw new IOException("Could not start the Bridge service.");
         service.StandardInput.Close();
         try
         {

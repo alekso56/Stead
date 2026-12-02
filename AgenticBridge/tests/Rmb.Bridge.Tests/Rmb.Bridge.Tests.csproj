@@ -13,6 +13,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Rmb.Bridge\Rmb.Bridge.csproj" />
+    <ProjectReference Include="..\..\src\Rmb.Bridge.App\Rmb.Bridge.App.csproj" />
     <ProjectReference Include="..\..\src\Rmb.Bridge.Presentation\Rmb.Bridge.Presentation.csproj" />
     <ProjectReference Include="..\Rmb.TestSupport\Rmb.TestSupport.csproj" />
     <ProjectReference Include="..\Rmb.FeatureServer\Rmb.FeatureServer.csproj" />

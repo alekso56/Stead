@@ -25,11 +25,14 @@ public static class Program
                 .OnBeforeUninstallFastCallback(_ => CleanUpBeforeUninstall())
                 .Run();
 
-            var options = ParseOptions(args);
+            var options = BridgeOptions.Parse(args);
             using var instance = new SingleInstance(options.DataDirectory);
             if (!instance.IsPrimary)
             {
-                instance.OpenPrimary();
+                if (!options.Background)
+                {
+                    instance.OpenPrimary();
+                }
                 return 0;
             }
 
@@ -100,44 +103,4 @@ public static class Program
 
     internal static void ShowError(string message) =>
         MessageBox.Show(message, "Bridge", MessageBoxButton.OK, MessageBoxImage.Error);
-
-    private static BridgeOptions ParseOptions(string[] args)
-    {
-        string? directory = null;
-        string? profile = null;
-        string? claude = null;
-        for (var index = 0; index < args.Length; index += 2)
-        {
-            if (index + 1 >= args.Length || string.IsNullOrWhiteSpace(args[index + 1])
-                || args[index + 1].StartsWith("--", StringComparison.Ordinal))
-            {
-                throw new ArgumentException($"Missing value for {args[index]}.");
-            }
-
-            switch (args[index])
-            {
-                case "--data-dir" when directory is null:
-                    directory = args[index + 1];
-                    break;
-                case "--profile" when profile is null:
-                    profile = args[index + 1];
-                    break;
-                case "--claude-cli" when claude is null:
-                    claude = args[index + 1];
-                    break;
-                default:
-                    throw new ArgumentException($"Unknown or repeated option {args[index]}.");
-            }
-        }
-
-        var folders = profile is null ? UserFolders.Current() : UserFolders.UnderProfile(Path.GetFullPath(profile));
-        if (profile is not null)
-        {
-            // A supplied profile uses file-based configuration unless its CLI is explicitly supplied.
-            claude ??= "none";
-        }
-        return new BridgeOptions(Path.GetFullPath(directory ?? Path.Combine(folders.LocalAppData, "RMB")), folders, claude);
-    }
 }
-
-internal sealed record BridgeOptions(string DataDirectory, UserFolders Folders, string? ClaudeCli);
