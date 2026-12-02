@@ -50,7 +50,8 @@ internal sealed class BridgeApplication : IDisposable
         _instance = instance;
         _options = options;
         _updates = updates;
-        _updatePrompt = updates is null ? null : new UpdatePromptViewModel(updates, restartArguments);
+        _updatePrompt = updates is null ? null : new UpdatePromptViewModel(updates,
+            BridgeOptions.RestartArguments(restartArguments), "Your AI apps lose the Bridge's tools until you restart them.");
         _updated = updated;
         _log = log;
         _application.Startup += Start;
@@ -81,13 +82,19 @@ internal sealed class BridgeApplication : IDisposable
                 _log($"UPDATED {updated.From} -> {updated.To}{logNotes}");
             }
 
+            await HiddenService.EndAsync(_options.DataDirectory, TimeSpan.FromSeconds(10), _lifetime.Token);
+            if (_exiting)
+            {
+                return;
+            }
+
             var ready = new TaskCompletionSource<BridgeSession>(TaskCreationOptions.RunContinuationsAsynchronously);
             _service = Task.Run(() => BridgeService.RunAsync(_options.DataDirectory, ready, _lifetime.Token));
             var completed = await Task.WhenAny(ready.Task, _service, _listener);
             if (!_exiting && completed == ready.Task)
             {
                 _session = await ready.Task;
-                if (_openRequested || _session.Snapshot().Length == 0)
+                if (BridgeStartup.ShouldOpenWindow(_options.Background, _openRequested, _session.Snapshot().Length))
                 {
                     Open();
                 }

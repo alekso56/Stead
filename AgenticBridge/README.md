@@ -4,7 +4,7 @@ Let an AI app on one Windows PC use tools on another Windows PC, wherever it is,
 
 The person who owns the PC installs **RemoteHelp**, chooses what to share (folders, a terminal, MCP servers already on the PC) and approves what the AI asks to do. The person using the AI installs the **Bridge**, which shows every shared PC's tools to Claude Desktop, Claude Code or ChatGPT desktop as one MCP server. A small relay connects the two over the internet. Everything between the Bridge and RemoteHelp is end-to-end encrypted; the relay only forwards.
 
-Version 0.3.3. Windows 10 22H2, Windows 10 Enterprise / IoT Enterprise LTSC 2021 and Windows 11, x64, English UI.
+Version 0.3.4. Windows 10 22H2, Windows 10 Enterprise / IoT Enterprise LTSC 2021 and Windows 11, x64, English UI.
 
 ## Screens
 
@@ -29,7 +29,7 @@ ChatGPT        ┘                           │          ├─ Terminal (built
 
 - **Relay** (`src/Rmb.Relay`): an ASP.NET Core service in Docker, published through a Cloudflare tunnel so no router port is opened. It matches pairing codes and forwards encrypted frames between paired devices. It stores device public keys and pairings, never content.
 - **RemoteHelp** (`src/Rmb.Host.*`): the owner's tray app. Pairing and consent, what to share, approval windows, the Activity log (kept 90 days, with passwords and keys removed), Pause sharing. If RemoteHelp isn't running, nothing is shared.
-- **Bridge** (`src/Rmb.Bridge.*`): the tray app on the AI side. It holds the relay connection, pairs with RemoteHelp PCs, prefixes each PC's tools with its name (for example `laptop_files_read_file`) and writes the AI apps' MCP configuration.
+- **Bridge** (`src/Rmb.Bridge.*`): the tray app on the AI side. It holds the relay connection, pairs with RemoteHelp PCs, prefixes each PC's tools with its name (for example `laptop_files_read_file`) and writes the AI apps' MCP configuration. When an AI app needs it and it isn't running, the AI app starts it in the tray.
 - **rmb-mcp** (`src/Rmb.Bridge.Shim`): the small stdio MCP server each AI app starts. It passes MCP messages to the Bridge over a named pipe that only the current user can open.
 
 ### Safety model
@@ -66,7 +66,7 @@ You need Windows, the .NET SDK 10.0.404 or later, Docker on a server you own (fo
 
    ```powershell
    dotnet tool restore
-   pwsh build/package.ps1 -Version 0.3.3 -Output D:\rmb-package
+   pwsh build/package.ps1 -Version 0.3.4 -Output D:\rmb-package
    ```
 
    This publishes both apps self-contained for win-x64 and packs them with Velopack. The installers are `D:\rmb-package\host\RemoteHelp-win-Setup.exe` and `D:\rmb-package\bridge\RemoteMcpBridge-win-Setup.exe`.
@@ -114,11 +114,6 @@ Tests use xUnit v3 on Microsoft Testing Platform. Each test project builds to an
 | `deploy/relay` | Docker Compose files and the relay guide |
 | `build` | Installer packaging |
 | `tests` | Unit, UI, integration and deployment tests |
-
-## Known issues
-
-- **The Bridge window won't open while an AI app is running.** If an AI app starts before the Bridge, it starts a hidden copy of the Bridge, and opening the Bridge then fails with an error about `serve.lock`. The hidden copy keeps the AI apps working, but the Bridge window can't open and the Bridge doesn't update itself. Workaround: close the AI apps, open **Remote MCP Bridge** from the Start menu, then start the AI apps again.
-- Nothing starts the Bridge app when you sign in to Windows, so it only updates itself while you have it open.
 
 ## Licence
 

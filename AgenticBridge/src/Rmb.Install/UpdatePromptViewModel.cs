@@ -10,9 +10,10 @@ public sealed class UpdatePromptViewModel : INotifyPropertyChanged
     private readonly UpdateCommand _restart;
     private readonly UpdateCommand _later;
 
-    public UpdatePromptViewModel(UpdateCoordinator coordinator, string[] restartArguments)
+    public UpdatePromptViewModel(UpdateCoordinator coordinator, string[] restartArguments, string? restartNote = null)
     {
         _coordinator = coordinator;
+        RestartNote = restartNote ?? string.Empty;
         _restart = new UpdateCommand(() => _coordinator.ShouldPrompt, () =>
         {
             ErrorText = _coordinator.Apply(restartArguments)
@@ -48,6 +49,9 @@ public sealed class UpdatePromptViewModel : INotifyPropertyChanged
     }
 
     public string RestartText => "Restart to update";
+
+    /// <summary>Shown below the body when not empty (M3i-C1 §5).</summary>
+    public string RestartNote { get; }
 
     public ICommand Restart => _restart;
 
