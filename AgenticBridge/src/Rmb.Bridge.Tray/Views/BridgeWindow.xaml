@@ -88,6 +88,7 @@
                                                     <ColumnDefinition />
                                                     <ColumnDefinition Width="Auto" />
                                                     <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
                                                 </Grid.ColumnDefinitions>
                                                 <Border x:Name="Status" Background="{DynamicResource SecondaryContainer}" CornerRadius="{DynamicResource CornerSmall}"
                                                         Padding="10,3" Margin="0,0,14,0" VerticalAlignment="Center">
@@ -101,16 +102,35 @@
                                                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                                     <TextBlock Text="{Binding DeviceName}" FontSize="15" FontWeight="Medium" TextWrapping="Wrap" />
                                                     <TextBlock Text="{Binding ToolsText}" Style="{DynamicResource SupportingText}" FontSize="13" />
+                                                    <TextBlock Text="{Binding ChatText}" FontSize="13" TextWrapping="Wrap">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="Foreground" Value="{DynamicResource OnSurfaceVariant}" />
+                                                                <Setter Property="Visibility" Value="{DynamicResource BridgeChatVisibility}" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding ChatText}" Value="">
+                                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
                                                 </StackPanel>
-                                                <Button Grid.Column="2" Content="Rename" Click="RenamePc" Style="{DynamicResource TextButton}"
+                                                <Button x:Name="ChatButton" Grid.Column="2" Content="Chat" Click="OpenPcChat" Style="{DynamicResource TextButton}"
+                                                        Visibility="{DynamicResource BridgeChatVisibility}" MinHeight="32" FontSize="13" Padding="12,0" Margin="8,0,0,0"
+                                                        AutomationProperties.Name="{Binding DeviceName, StringFormat='Chat on {0}'}" />
+                                                <Button Grid.Column="3" Content="Rename" Click="RenamePc" Style="{DynamicResource TextButton}"
                                                         MinHeight="32" FontSize="13" Padding="12,0" Margin="8,0,0,0"
                                                         AutomationProperties.Name="{Binding DeviceName, StringFormat='Rename {0}'}" />
-                                                <Button Grid.Column="3" Content="Remove" Click="RemovePc" Style="{DynamicResource TextButton}"
+                                                <Button Grid.Column="4" Content="Remove" Click="RemovePc" Style="{DynamicResource TextButton}"
                                                         MinHeight="32" FontSize="13" Padding="12,0"
                                                         AutomationProperties.Name="{Binding DeviceName, StringFormat='Remove {0}'}" />
                                             </Grid>
                                         </Border>
                                         <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding CanOpenChat}" Value="False">
+                                                <Setter TargetName="ChatButton" Property="Visibility" Value="Collapsed" />
+                                            </DataTrigger>
                                             <DataTrigger Binding="{Binding StatusText}" Value="Online">
                                                 <Setter TargetName="Status" Property="Background" Value="{DynamicResource SuccessContainer}" />
                                                 <Setter TargetName="StatusDot" Property="Stroke" Value="{DynamicResource Success}" />
@@ -231,29 +251,41 @@
                 </StackPanel>
             </ScrollViewer>
             <ScrollViewer x:Name="AdvancedPage" Grid.Row="1" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                <Border Style="{DynamicResource Card}" Padding="20,16,20,20" VerticalAlignment="Top">
-                    <StackPanel>
-                        <TextBlock Text="Local HTTP endpoint" Style="{DynamicResource Heading}" FontSize="16" />
-                        <TextBlock Text="Let apps on this PC connect over HTTP using a token." Style="{DynamicResource SupportingText}" Margin="0,8,0,12" />
-                        <CheckBox x:Name="HttpEnabled" Content="Enable local HTTP endpoint" IsChecked="{Binding IsEnabled, Mode=OneWay}"
-                                  Click="ToggleHttp" />
-                        <StackPanel x:Name="EndpointDetails" Margin="0,8,0,0">
-                            <Label Content="Endpoint URL" Target="{Binding ElementName=EndpointUrl}" Padding="0,0,0,4" />
-                            <TextBox x:Name="EndpointUrl" Text="{Binding Url, Mode=OneWay, TargetNullValue=''}" IsReadOnly="True" />
+                <StackPanel>
+                    <Border Style="{DynamicResource Card}" Padding="20,16,20,20">
+                        <StackPanel>
+                            <TextBlock Text="Local HTTP endpoint" Style="{DynamicResource Heading}" FontSize="16" />
+                            <TextBlock Text="Let apps on this PC connect over HTTP using a token." Style="{DynamicResource SupportingText}" Margin="0,8,0,12" />
+                            <CheckBox x:Name="HttpEnabled" Content="Enable local HTTP endpoint" IsChecked="{Binding IsEnabled, Mode=OneWay}"
+                                      Click="ToggleHttp" />
+                            <StackPanel x:Name="EndpointDetails" Margin="0,8,0,0">
+                                <Label Content="Endpoint URL" Target="{Binding ElementName=EndpointUrl}" Padding="0,0,0,4" />
+                                <TextBox x:Name="EndpointUrl" Text="{Binding Url, Mode=OneWay, TargetNullValue=''}" IsReadOnly="True" />
+                            </StackPanel>
+                            <StackPanel x:Name="TokenDetails" Margin="0,12,0,0">
+                                <Label Content="Token" Target="{Binding ElementName=EndpointToken}" Padding="0,0,0,4" />
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" x:Name="CopyTokenButton" Content="Copy" Click="CopyToken" Style="{DynamicResource TonalButton}"
+                                            Margin="8,0,0,0" MinHeight="36" AutomationProperties.Name="Copy HTTP token" />
+                                    <TextBox x:Name="EndpointToken" Text="{Binding Token, Mode=OneWay, TargetNullValue=''}" IsReadOnly="True" />
+                                </DockPanel>
+                                <TextBlock x:Name="TokenNotice" Style="{DynamicResource SupportingText}" Margin="0,8,0,0" />
+                            </StackPanel>
+                            <TextBlock x:Name="HttpMessage" Style="{DynamicResource SupportingText}" Margin="0,8,0,0"
+                                       Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" />
                         </StackPanel>
-                        <StackPanel x:Name="TokenDetails" Margin="0,12,0,0">
-                            <Label Content="Token" Target="{Binding ElementName=EndpointToken}" Padding="0,0,0,4" />
-                            <DockPanel>
-                                <Button DockPanel.Dock="Right" x:Name="CopyTokenButton" Content="Copy" Click="CopyToken" Style="{DynamicResource TonalButton}"
-                                        Margin="8,0,0,0" MinHeight="36" AutomationProperties.Name="Copy HTTP token" />
-                                <TextBox x:Name="EndpointToken" Text="{Binding Token, Mode=OneWay, TargetNullValue=''}" IsReadOnly="True" />
-                            </DockPanel>
-                            <TextBlock x:Name="TokenNotice" Style="{DynamicResource SupportingText}" Margin="0,8,0,0" />
+                    </Border>
+                    <Border x:Name="ChatSetting" Style="{DynamicResource Card}" Padding="20,16,20,20" Margin="0,16,0,0"
+                            DataContext="{x:Null}" Visibility="{DynamicResource BridgeChatVisibility}">
+                        <StackPanel>
+                            <CheckBox x:Name="ChatEnabled" IsChecked="{Binding IsOn, Mode=OneWay}"
+                                      Checked="ChangeChat" Unchecked="ChangeChat" />
+                            <TextBlock x:Name="ChatHelp" Style="{DynamicResource SupportingText}" Margin="0,4,0,0" />
+                            <TextBlock x:Name="ChatSettingMessage" Style="{DynamicResource SupportingText}" Margin="0,8,0,0"
+                                       Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" />
                         </StackPanel>
-                        <TextBlock x:Name="HttpMessage" Style="{DynamicResource SupportingText}" Margin="0,8,0,0"
-                                   Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" />
-                    </StackPanel>
-                </Border>
+                    </Border>
+                </StackPanel>
             </ScrollViewer>
         </Grid>
     </Grid>

@@ -5,6 +5,7 @@ using Rmb.Host;
 using Rmb.Host.Control;
 using Rmb.Host.Core;
 using Rmb.RelayClient;
+using Rmb.Tunnel;
 
 if (args is not ["--settings", var settingsFile])
 {
@@ -23,13 +24,21 @@ try
 {
     var settings = DeviceStorage.Read<HostSettings>(settingsFile);
     var prompts = new ConsoleHostPrompts();
+    var chatOutput = new Lock();
     await using var engine = new HostEngine(settings, prompts, TimeProvider.System);
     engine.Output += Console.WriteLine;
     engine.Error += Console.Error.WriteLine;
+    engine.ChatChanged += (device, entry) =>
+    {
+        lock (chatOutput)
+        {
+            Console.WriteLine($"CHAT {entry.Id} {device.DeviceId} {ChatWireNames.Format(entry.From)} {ChatWireNames.Format(entry.Kind)} {ChatWireNames.Format(entry.State)} {JsonSerializer.Serialize(entry.Text)}");
+        }
+    };
     await engine.StartAsync(stopping.Token);
     await engine.WaitUntilConnectedAsync(stopping.Token);
     Console.WriteLine(engine.Current.SharingPaused ? $"READY{Environment.NewLine}SHARING PAUSED" : "READY");
-    await ReadCommandsAsync(engine, prompts, stopping.Token);
+    await ReadCommandsAsync(engine, prompts, chatOutput, stopping.Token);
     return 0;
 }
 catch (OperationCanceledException) when (stopping.IsCancellationRequested)
@@ -47,7 +56,8 @@ finally
     Console.CancelKeyPress -= cancel;
 }
 
-static async Task ReadCommandsAsync(HostEngine engine, ConsoleHostPrompts prompts, CancellationToken cancellationToken)
+static async Task ReadCommandsAsync(HostEngine engine, ConsoleHostPrompts prompts, Lock chatOutput,
+    CancellationToken cancellationToken)
 {
     while (await Task.Run(Console.ReadLine).WaitAsync(cancellationToken) is { } line)
     {
@@ -63,6 +73,20 @@ static async Task ReadCommandsAsync(HostEngine engine, ConsoleHostPrompts prompt
         {
             switch (command)
             {
+                case "chat":
+                case var _ when command.StartsWith("chat ", StringComparison.Ordinal) || command.StartsWith("chat\t", StringComparison.Ordinal):
+                    lock (chatOutput)
+                    {
+                        WriteChat(engine, line.TrimStart(), answer: false);
+                    }
+                    break;
+                case "answer":
+                case var _ when command.StartsWith("answer ", StringComparison.Ordinal) || command.StartsWith("answer\t", StringComparison.Ordinal):
+                    lock (chatOutput)
+                    {
+                        WriteChat(engine, line.TrimStart(), answer: true);
+                    }
+                    break;
                 case "pair":
                     var code = await engine.CreatePairingCodeAsync(deadline.Token);
                     Console.WriteLine($"PAIRING CODE: {code.Code}");
@@ -164,7 +188,8 @@ static async Task ReadCommandsAsync(HostEngine engine, ConsoleHostPrompts prompt
                 default:
                     Console.Error.WriteLine("Commands: pair, accept, deny, remove <deviceId>, status, quit, "
                         + "allow <n>, always <n>, deny <n>, disconnect, resume, export <path>, scan, share <id>, unshare <id>, "
-                        + "add-server <json>, change-server <name> <json>, remove-server <name>, servers, no-ask [on|off]");
+                        + "add-server <json>, change-server <name> <json>, remove-server <name>, servers, no-ask [on|off], "
+                        + "chat <deviceId> <text>, answer <deviceId> <questionId> <text>");
                     break;
             }
         }
@@ -177,6 +202,19 @@ static async Task ReadCommandsAsync(HostEngine engine, ConsoleHostPrompts prompt
             Console.Error.WriteLine("Timed out waiting for the relay.");
         }
     }
+}
+
+static void WriteChat(HostEngine engine, string line, bool answer)
+{
+    var parts = line.Split([' ', '\t'], answer ? 4 : 3, StringSplitOptions.RemoveEmptyEntries);
+    var result = (answer, parts.Length) switch
+    {
+        (true, >= 3) => engine.AnswerChat(parts[1], parts[2], parts.Length == 4 ? parts[3] : string.Empty),
+        (false, >= 2) => engine.SendChat(parts[1], parts.Length == 3 ? parts[2] : string.Empty),
+        (true, _) => new ChatSendResult(false, "Expected answer <deviceId> <questionId> <text>."),
+        _ => new ChatSendResult(false, "Expected chat <deviceId> <text>."),
+    };
+    Console.WriteLine(result.Sent ? $"CHAT SENT {result.EntryId}" : $"CHAT REFUSED {result.Problem}");
 }
 
 static ServerDraft ReadDraft(string json)

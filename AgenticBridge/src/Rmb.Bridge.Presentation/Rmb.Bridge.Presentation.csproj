@@ -5,6 +5,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Rmb.Install\Rmb.Install.csproj" />
     <ProjectReference Include="..\Rmb.Bridge\Rmb.Bridge.csproj" />
+    <ProjectReference Include="..\Rmb.Tunnel\Rmb.Tunnel.csproj" />
     <InternalsVisibleTo Include="Rmb.Bridge.Tray" />
   </ItemGroup>
 </Project>

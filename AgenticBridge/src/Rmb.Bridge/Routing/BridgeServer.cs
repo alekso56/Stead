@@ -17,6 +17,7 @@ public sealed class BridgeServer : IAsyncDisposable
     private readonly HashSet<string> _targets = new(StringComparer.Ordinal);
     private readonly Func<CancellationToken, Task>? _waitForCatalogs;
     private readonly Func<string, Func<bool>, CancellationToken, Task<TargetAvailability>>? _waitForTarget;
+    private volatile bool _offerChatInstructions;
     private bool _disposed;
 
     public BridgeServer(ToolNameRegistry naming) : this(naming, null) { }
@@ -127,9 +128,17 @@ public sealed class BridgeServer : IAsyncDisposable
         return options;
     }
 
+    /// <summary>Whether new MCP sessions get the chat instructions (contract M3j-C1 §7.3).</summary>
+    public bool OfferChatInstructions
+    {
+        get => _offerChatInstructions;
+        set => _offerChatInstructions = value;
+    }
+
     public McpServerOptions CreateServerOptions() => new()
     {
         ServerInfo = new Implementation { Name = "remote-mcp-bridge", Version = "1.0.0" },
+        ServerInstructions = OfferChatInstructions ? BridgeInstructions.Chat : null,
         Capabilities = new ServerCapabilities
         {
             Tools = new ToolsCapability { ListChanged = true },

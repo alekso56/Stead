@@ -121,6 +121,8 @@ public sealed class HomeViewModel : INotifyPropertyChanged
 
     public string Subtitle => _subtitle;
 
+    public bool ChatNameTaken => _snapshot?.ChatNameTaken == true;
+
     public string PauseOrResumeLabel => _snapshot?.SharingPaused == true ? "Resume sharing" : "Pause sharing";
 
     public ICommand PauseOrResume { get; }
@@ -153,6 +155,7 @@ public sealed class HomeViewModel : INotifyPropertyChanged
         var previousLabel = PauseOrResumeLabel;
         var couldStartPairing = CanStartPairing;
         var ranWithoutAsking = RunWithoutAsking;
+        var chatNameWasTaken = ChatNameTaken;
 
         _snapshot = snapshot;
         _subtitle = snapshot.Sessions.Count switch
@@ -172,6 +175,7 @@ public sealed class HomeViewModel : INotifyPropertyChanged
         NotifyIfChanged(Title != previousTitle, nameof(Title));
         NotifyIfChanged(Subtitle != previousSubtitle, nameof(Subtitle));
         NotifyIfChanged(PauseOrResumeLabel != previousLabel, nameof(PauseOrResumeLabel));
+        NotifyIfChanged(ChatNameTaken != chatNameWasTaken, nameof(ChatNameTaken));
         if (CanStartPairing != couldStartPairing)
         {
             _letSomeoneConnect.RaiseCanExecuteChanged();

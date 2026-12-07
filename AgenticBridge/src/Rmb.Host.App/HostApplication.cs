@@ -185,6 +185,7 @@ internal sealed class HostApplication : IDisposable
         session.Changed += UpdateTray;
         session.EditSettingsRequested += EditSettings;
         session.MainWindowHidden += OnMainWindowHidden;
+        session.ChatQuestion += OnChatQuestion;
         await session.StartAsync(_lifetime.Token);
         if (_exiting)
         {
@@ -208,6 +209,7 @@ internal sealed class HostApplication : IDisposable
             session.Changed -= UpdateTray;
             session.EditSettingsRequested -= EditSettings;
             session.MainWindowHidden -= OnMainWindowHidden;
+            session.ChatQuestion -= OnChatQuestion;
             UpdateTray();
             _stoppingSession = session.DisposeAsync().AsTask();
         }
@@ -215,6 +217,20 @@ internal sealed class HostApplication : IDisposable
         {
             await stopping;
             _stoppingSession = null;
+        }
+    }
+
+    private void OnChatQuestion(ConnectedDevice device, string question)
+    {
+        if (!_exiting && _session is { } session)
+        {
+            _tray.ShowChatQuestion($"{device.Name} asks: {question}", () =>
+            {
+                if (!_exiting && _session == session)
+                {
+                    session.OpenChat(device.DeviceId);
+                }
+            });
         }
     }
 

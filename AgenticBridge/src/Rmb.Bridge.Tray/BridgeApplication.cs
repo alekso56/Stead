@@ -29,6 +29,7 @@ internal sealed class BridgeApplication : IDisposable
     private readonly Action<string> _log;
     private readonly CancellationTokenSource _lifetime = new();
     private readonly ObservableCollection<PcRow> _rows = [];
+    private readonly Dictionary<string, (PairedTarget Target, PcChatWindow Window)> _chatWindows = new(StringComparer.Ordinal);
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
     private BridgeTrayIcon? _tray;
     private BridgeSession? _session;
@@ -94,6 +95,7 @@ internal sealed class BridgeApplication : IDisposable
             if (!_exiting && completed == ready.Task)
             {
                 _session = await ready.Task;
+                _session.ChatLog.Changed += OnChatChanged;
                 if (BridgeStartup.ShouldOpenWindow(_options.Background, _openRequested, _session.Snapshot().Length))
                 {
                     Open();
@@ -179,7 +181,12 @@ internal sealed class BridgeApplication : IDisposable
                     () => session.EnableHttpAsync(_lifetime.Token).GetAwaiter().GetResult(),
                     () => session.DisableHttpAsync().GetAwaiter().GetResult(),
                     Clipboard.SetText);
-                var window = new BridgeWindow(new PcsViewModel(_rows), addPc, new AppsViewModel(connector), advanced)
+                var chat = new ChatSettingViewModel(session.ChatWithOwners, on =>
+                {
+                    session.SetChat(on);
+                    RefreshRows(session);
+                });
+                var window = new BridgeWindow(new PcsViewModel(_rows), addPc, new AppsViewModel(connector), advanced, chat)
                 {
                     RenameRequested = async (row, alias, token) =>
                     {
@@ -200,6 +207,7 @@ internal sealed class BridgeApplication : IDisposable
                 ThemeManager.Apply(window.Resources, _dark);
                 window.SourceInitialized += (_, _) => WindowsAppTheme.ApplyTitleBar(window, _dark);
                 window.HiddenToTray += ShowFirstCloseNotice;
+                window.ChatRequested += OpenChat;
                 _window = window;
             }
 
@@ -213,6 +221,61 @@ internal sealed class BridgeApplication : IDisposable
         catch (Exception exception) when (IsActionError(exception))
         {
             Program.ShowError($"Could not open the Bridge window. {exception.Message}");
+        }
+    }
+
+    private void OpenChat(string alias)
+    {
+        if (_exiting || _session is not { ChatWithOwners: true } session || session.ReadChat(alias) is not { } chat)
+        {
+            return;
+        }
+
+        var peer = chat.Target.Peer;
+        if (_chatWindows.TryGetValue(peer.DeviceId, out var existing))
+        {
+            if (existing.Target.Peer.PublicKey == peer.PublicKey)
+            {
+                existing.Window.Update(new PcChatViewModel(peer.DeviceName, chat.Entries));
+                if (existing.Window.WindowState == WindowState.Minimized)
+                {
+                    existing.Window.WindowState = WindowState.Normal;
+                }
+                existing.Window.Activate();
+                return;
+            }
+
+            existing.Window.Close();
+        }
+
+        var window = new PcChatWindow(new PcChatViewModel(chat.Target.Peer.DeviceName, chat.Entries)) { Owner = _window };
+        ThemeManager.Apply(window.Resources, _dark);
+        window.SourceInitialized += (_, _) => WindowsAppTheme.ApplyTitleBar(window, _dark);
+        window.Closed += (_, _) => _chatWindows.Remove(peer.DeviceId);
+        _chatWindows.Add(peer.DeviceId, (chat.Target, window));
+        window.Show();
+    }
+
+    private void OnChatChanged(string alias) => _application.Dispatcher.BeginInvoke(() => RefreshChat(alias));
+
+    private void RefreshChat(string alias)
+    {
+        if (_exiting || _session is not { } session)
+        {
+            return;
+        }
+
+        foreach (var (deviceId, existing) in _chatWindows.Where(item => item.Value.Target.Alias == alias).ToArray())
+        {
+            if (session.ReadChatForPeer(deviceId) is { } chat && existing.Target.Peer.PublicKey == chat.Target.Peer.PublicKey)
+            {
+                _chatWindows[deviceId] = (chat.Target, existing.Window);
+                existing.Window.Update(new PcChatViewModel(chat.Target.Peer.DeviceName, chat.Entries));
+            }
+            else
+            {
+                existing.Window.Close();
+            }
         }
     }
 
@@ -268,6 +331,11 @@ internal sealed class BridgeApplication : IDisposable
                 ThemeManager.Apply(window.Resources, dark);
                 WindowsAppTheme.ApplyTitleBar(window, dark);
             }
+            foreach (var chat in _chatWindows.Values)
+            {
+                ThemeManager.Apply(chat.Window.Resources, dark);
+                WindowsAppTheme.ApplyTitleBar(chat.Window, dark);
+            }
         }
 
         if (!_exiting && _updates is { } updates && _updateCheck is not { IsCompleted: false }
@@ -305,8 +373,13 @@ internal sealed class BridgeApplication : IDisposable
 
     private void RefreshRows(BridgeSession session)
     {
+        var chatOn = session.ChatWithOwners;
         var current = session.Snapshot().Select(item => new PcRow(item.Target.Alias, item.Target.Peer.DeviceName,
-            PcStatus.Text(item.Online, item.PendingApprovals))).ToArray();
+            PcStatus.Text(item.Online, item.PendingApprovals))
+        {
+            ChatText = item.UsesChat is { } usesChat ? PcStatus.ChatText(item.Online, chatOn, usesChat) : string.Empty,
+            CanOpenChat = chatOn,
+        }).ToArray();
 
         // Keep unchanged row controls alive so polling does not interrupt keyboard navigation.
         for (var index = _rows.Count - 1; index >= 0; index--)
@@ -344,6 +417,10 @@ internal sealed class BridgeApplication : IDisposable
         }
         _exiting = true;
         _timer.Stop();
+        if (_session is { } session)
+        {
+            session.ChatLog.Changed -= OnChatChanged;
+        }
 
         try
         {

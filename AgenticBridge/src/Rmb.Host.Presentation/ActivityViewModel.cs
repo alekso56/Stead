@@ -114,6 +114,25 @@ public sealed class ActivityViewModel(IHostEngine engine) : INotifyPropertyChang
 
     public int Export(string path) => engine.ExportActivity(path);
 
+    public int FindCall(ActivityEntry entry)
+    {
+        foreach (var (candidate, row) in _activity)
+        {
+            if (candidate == entry)
+            {
+                for (var i = 0; i < Rows.Count; i++)
+                {
+                    if (ReferenceEquals(Rows[i], row))
+                    {
+                        return i;
+                    }
+                }
+            }
+        }
+
+        return -1;
+    }
+
     private void UpdateRows()
     {
         var query = _search.Trim();

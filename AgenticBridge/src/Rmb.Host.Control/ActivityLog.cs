@@ -60,6 +60,20 @@ public sealed class ActivityLog : IDisposable
                     duration_ms INTEGER NOT NULL
                 );
                 CREATE INDEX IF NOT EXISTS activity_by_time ON activity(utc_ticks);
+                CREATE TABLE IF NOT EXISTS chat (
+                    id TEXT NOT NULL PRIMARY KEY,
+                    utc_ticks INTEGER NOT NULL,
+                    offset_minutes INTEGER NOT NULL,
+                    device_id TEXT NOT NULL,
+                    device_name TEXT NOT NULL,
+                    sender TEXT NOT NULL,
+                    kind TEXT NOT NULL,
+                    text TEXT NOT NULL,
+                    state TEXT NOT NULL,
+                    choices TEXT NOT NULL,
+                    question_id TEXT
+                );
+                CREATE INDEX IF NOT EXISTS chat_by_device_time ON chat(device_id, utc_ticks);
                 """;
             command.ExecuteNonQuery();
         }
@@ -198,10 +212,19 @@ public sealed class ActivityLog : IDisposable
     public int ExportCsv(TextWriter writer)
     {
         ArgumentNullException.ThrowIfNull(writer);
-        var entries = ReadAll();
+        IReadOnlyList<ActivityEntry> entries;
+        IReadOnlyList<ChatRecord> ownerChat;
+        lock (_lock)
+        {
+            entries = ReadAll();
+            ownerChat = ReadChatRecords(ownerOnly: true, deviceId: null);
+        }
+
         writer.Write(CsvHeader);
         writer.Write("\r\n");
-        foreach (var entry in entries)
+        foreach (var entry in entries.Concat(ownerChat.Select(record => new ActivityEntry(record.Time,
+            record.DeviceId, record.DeviceName, "chat", record.Kind == "answer" ? "owner_answer" : "owner_message",
+            record.Text, record.State, "owner", string.Empty, 0))))
         {
             writer.Write(string.Join(',', CsvField(entry.Time.UtcDateTime.ToString("O", CultureInfo.InvariantCulture)),
                 CsvField(entry.DeviceId), CsvField(entry.DeviceName), CsvField(entry.Server), CsvField(entry.Tool),
@@ -210,7 +233,77 @@ public sealed class ActivityLog : IDisposable
             writer.Write("\r\n");
         }
 
-        return entries.Count;
+        return entries.Count + ownerChat.Count;
+    }
+
+    /// <summary>Inserts a chat record, or replaces the one with the same Id (M3j-C1 §5).</summary>
+    public void RecordChat(ChatRecord record)
+    {
+        lock (_lock)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            using var command = _connection.CreateCommand();
+            // An in-place update retains both the original timestamp and the insertion order for ties.
+            command.CommandText = """
+                INSERT INTO chat (id, utc_ticks, offset_minutes, device_id, device_name, sender, kind, text, state, choices, question_id)
+                VALUES ($id, $time, $offset, $deviceId, $deviceName, $sender, $kind, $text, $state, $choices, $questionId)
+                ON CONFLICT(id) DO UPDATE SET device_id = excluded.device_id, device_name = excluded.device_name,
+                    sender = excluded.sender, kind = excluded.kind, text = excluded.text, state = excluded.state,
+                    choices = excluded.choices, question_id = excluded.question_id;
+                """;
+            command.Parameters.AddWithValue("$id", record.Id);
+            command.Parameters.AddWithValue("$time", record.Time.UtcTicks);
+            command.Parameters.AddWithValue("$offset", (int)record.Time.Offset.TotalMinutes);
+            command.Parameters.AddWithValue("$deviceId", record.DeviceId);
+            command.Parameters.AddWithValue("$deviceName", record.DeviceName);
+            command.Parameters.AddWithValue("$sender", record.From);
+            command.Parameters.AddWithValue("$kind", record.Kind);
+            command.Parameters.AddWithValue("$text", Redactor.Redact(record.Text, _knownSecrets));
+            command.Parameters.AddWithValue("$state", record.State);
+            command.Parameters.AddWithValue("$choices",
+                SerializeArguments(record.Choices.Select(choice => Redactor.Redact(choice, _knownSecrets))));
+            command.Parameters.AddWithValue("$questionId", (object?)record.QuestionId ?? DBNull.Value);
+            command.ExecuteNonQuery();
+        }
+    }
+
+    /// <summary>A device's chat records, oldest first (M3j-C1 §5).</summary>
+    public IReadOnlyList<ChatRecord> ReadChat(string deviceId)
+    {
+        lock (_lock)
+        {
+            return ReadChatRecords(ownerOnly: false, deviceId);
+        }
+    }
+
+    private IReadOnlyList<ChatRecord> ReadChatRecords(bool ownerOnly, string? deviceId)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        using var command = _connection.CreateCommand();
+        command.CommandText = """
+            SELECT id, utc_ticks, offset_minutes, device_id, device_name, sender, kind, text, state, choices, question_id
+            FROM chat
+            """
+            + (ownerOnly ? " WHERE sender = 'owner'" : " WHERE device_id = $deviceId")
+            + " ORDER BY utc_ticks, rowid;";
+        if (!ownerOnly)
+        {
+            command.Parameters.AddWithValue("$deviceId", deviceId!);
+        }
+
+        using var reader = command.ExecuteReader();
+        var records = new List<ChatRecord>();
+        while (reader.Read())
+        {
+            var time = new DateTimeOffset(reader.GetInt64(1), TimeSpan.Zero)
+                .ToOffset(TimeSpan.FromMinutes(reader.GetInt32(2)));
+            records.Add(new ChatRecord(reader.GetString(0), time, reader.GetString(3), reader.GetString(4),
+                reader.GetString(5), reader.GetString(6), reader.GetString(7), reader.GetString(8),
+                JsonSerializer.Deserialize<string[]>(reader.GetString(9))!,
+                reader.IsDBNull(10) ? null : reader.GetString(10)));
+        }
+
+        return records;
     }
 
     public int DeleteExpired()
@@ -219,9 +312,13 @@ public sealed class ActivityLog : IDisposable
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             using var command = _connection.CreateCommand();
-            command.CommandText = "DELETE FROM activity WHERE utc_ticks < $cutoff;";
+            using var transaction = _connection.BeginTransaction();
+            command.Transaction = transaction;
+            command.CommandText = "DELETE FROM activity WHERE utc_ticks < $cutoff; DELETE FROM chat WHERE utc_ticks < $cutoff;";
             command.Parameters.AddWithValue("$cutoff", _clock.GetUtcNow().UtcTicks - _retention.Ticks);
-            return command.ExecuteNonQuery();
+            var deleted = command.ExecuteNonQuery();
+            transaction.Commit();
+            return deleted;
         }
     }
 

@@ -200,7 +200,7 @@ internal sealed class HostSharing(
         // A new attempt has its own gate even if the previous session is still cleaning up.
         var attempt = new SessionAttempt(new RelayTlsStream(relay, peer.DeviceId, number),
             new Caller(peer.DeviceId, peer.DeviceName), new ApprovalGate(prompt, activityLog, clock, _approvalTimeout), clock,
-            _catalog);
+            _catalog, engine);
         sessions.Current = attempt;
         _sessions.RemoveAll(task => task.IsCompletedSuccessfully);
         _sessions.Add(RunSessionAsync(peer, attempt));
@@ -224,7 +224,7 @@ internal sealed class HostSharing(
             established = true;
             write($"SESSION OPEN {peer.DeviceId} {connection.Protocol} {connection.CipherSuite}");
             sessionChanged(device, true, null);
-            await ServeSessionAsync(attempt, connection);
+            await ServeSessionAsync(attempt, connection, device);
         }
         catch (Exception exception) when (exception is IOException or AuthenticationException or TimeoutException or FormatException
             || (exception is ObjectDisposedException && attempt.StopReason is not null))
@@ -253,12 +253,12 @@ internal sealed class HostSharing(
         }
     }
 
-    private async Task ServeSessionAsync(SessionAttempt attempt, SecureConnection connection)
+    private async Task ServeSessionAsync(SessionAttempt attempt, SecureConnection connection, ConnectedDevice device)
     {
         var tunnel = new TunnelPeer(connection);
         using var idleStop = new CancellationTokenSource();
         var idle = attempt.WatchIdleAsync(_idleTimeout, idleStop.Token);
-        var serving = ServeTunnelAsync(tunnel, attempt, idleStop);
+        var serving = ServeTunnelAsync(tunnel, attempt, device, idleStop);
         try
         {
             if (await Task.WhenAny(serving, attempt.Stopped) == serving)
@@ -269,12 +269,15 @@ internal sealed class HostSharing(
 
             try
             {
+                await EndChatAsync(attempt);
+                attempt.StopCalls();
                 if (attempt.StopReason is Paused or Idle or CatalogChanged)
                 {
                     // Send the TLS close before cancelling stream writes, which can abort the connection.
                     // The Bridge can then drop its streams and retry without changing pairing.
                     using var deadline = new CancellationTokenSource(CloseTimeout);
                     using var abort = deadline.Token.Register(attempt.Transport.Dispose);
+                    await attempt.PublishingChat.WaitAsync(deadline.Token);
                     await connection.DisposeAsync();
                 }
             }
@@ -297,10 +300,13 @@ internal sealed class HostSharing(
         }
     }
 
-    private async Task ServeTunnelAsync(TunnelPeer tunnel, SessionAttempt attempt, CancellationTokenSource idleStop)
+    private async Task ServeTunnelAsync(TunnelPeer tunnel, SessionAttempt attempt, ConnectedDevice device,
+        CancellationTokenSource idleStop)
     {
         var streams = new List<Task>();
         var publishingApprovals = Task.CompletedTask;
+        using var chatStop = new CancellationTokenSource();
+        var catalogSent = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         try
         {
             var first = await tunnel.ReceiveAsync(CancellationToken.None);
@@ -314,8 +320,20 @@ internal sealed class HostSharing(
                 throw new IOException("The secure session did not start with a hello message.");
             }
 
-            await tunnel.SendHelloAsync(settings.DeviceName, CancellationToken.None);
-            await tunnel.SendCatalogAsync(attempt.Catalog.Names, CancellationToken.None);
+            var offerChat = ChatNegotiation.HostOffersChat(hello.Features, attempt.Catalog.Names);
+            if (offerChat)
+            {
+                var chat = new SessionChat(device, settings.DeviceName, clock, engine);
+                if (!attempt.TryStartChat(chat, tunnel, catalogSent.Task, chatStop.Token))
+                {
+                    return;
+                }
+            }
+
+            await tunnel.SendHelloAsync(settings.DeviceName, offerChat ? [TunnelFeatures.Chat] : [], CancellationToken.None);
+            var names = attempt.Chat is null ? attempt.Catalog.Names : [.. attempt.Catalog.Names, ChatServer.Name];
+            await tunnel.SendCatalogAsync(names, CancellationToken.None);
+            catalogSent.SetResult();
             if (hello.Features.Contains(TunnelFeatures.Approvals, StringComparer.Ordinal))
             {
                 var approvals = new SessionApprovals();
@@ -328,7 +346,7 @@ internal sealed class HostSharing(
                 switch (message)
                 {
                     case TunnelMessage.Open(var streamId, var server):
-                        if (attempt.StopReason is null && attempt.Catalog.Names.Contains(server)
+                        if (attempt.StopReason is null && names.Contains(server, StringComparer.Ordinal)
                             && tunnel.TryAcceptStream(streamId, server, out var stream))
                         {
                             streams.RemoveAll(task => task.IsCompletedSuccessfully);
@@ -354,10 +372,35 @@ internal sealed class HostSharing(
         finally
         {
             idleStop.Cancel();
-            attempt.ApprovalUpdates?.Complete();
-            tunnel.Disconnect();
-            streams.Add(publishingApprovals);
-            await Task.WhenAll(streams);
+            try
+            {
+                await EndChatAsync(attempt);
+            }
+            finally
+            {
+                attempt.StopCalls();
+                chatStop.Cancel();
+                attempt.ApprovalUpdates?.Complete();
+                tunnel.Disconnect();
+                streams.Add(publishingApprovals);
+                streams.Add(attempt.PublishingChat);
+                await Task.WhenAll(streams);
+            }
+        }
+    }
+
+    private async Task EndChatAsync(SessionAttempt attempt)
+    {
+        if (attempt.Chat is { } chat)
+        {
+            try
+            {
+                await chat.EndAsync();
+            }
+            finally
+            {
+                engine.SetSessionChat(chat.Chat, active: false);
+            }
         }
     }
 
@@ -367,7 +410,11 @@ internal sealed class HostSharing(
         var link = attempt.Approvals.CreateLink();
         try
         {
-            if (stream.Server == "servers")
+            if (stream.Server == ChatServer.Name && attempt.Chat is { } chat)
+            {
+                await ServeChatAsync(stream, attempt, chat.Chat);
+            }
+            else if (stream.Server == "servers")
             {
                 await ServeServersAsync(stream, attempt);
             }
@@ -394,7 +441,7 @@ internal sealed class HostSharing(
         }
         catch (Exception exception) when (exception is IOException or McpException or JsonException)
         {
-            var detail = configured is null ? exception.Message : exception.GetType().Name;
+            var detail = configured is null && stream.Server != ChatServer.Name ? exception.Message : exception.GetType().Name;
             report($"{stream.Server} MCP session ended: {detail}");
         }
         finally
@@ -410,6 +457,20 @@ internal sealed class HostSharing(
         }
     }
 
+    private async Task ServeChatAsync(TunnelStream stream, SessionAttempt attempt, OwnerChat chat)
+    {
+        var options = ChatServer.CreateOptions(chat, activityLog.Record, clock);
+        var handler = options.Handlers.CallToolHandler!;
+        options.Handlers.CallToolHandler = async (request, cancellationToken) =>
+        {
+            using var call = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, stream.Disconnected, attempt.CallsStopped);
+            attempt.RecordCall();
+            return await handler(request, call.Token);
+        };
+        await using var server = McpServer.Create(new StreamServerTransport(stream, stream), options);
+        await server.RunAsync(stream.Disconnected);
+    }
+
     private async Task ServeServersAsync(TunnelStream stream, SessionAttempt attempt)
     {
         var tools = new ServersTools(engine, attempt.Caller, attempt.Approvals);
@@ -419,7 +480,7 @@ internal sealed class HostSharing(
         {
             using var call = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, stream.Disconnected, attempt.CallsStopped);
             attempt.RecordCall();
-            return await prompt.RunCallAsync(handler, request, attempt.ApprovalUpdates, call.Token);
+            return await prompt.RunCallAsync(handler, request, attempt.ApprovalUpdates, attempt.Chat?.Chat, call.Token);
         };
         try
         {
@@ -499,7 +560,7 @@ internal sealed class HostSharing(
                 using var call = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, stream.Disconnected,
                     sessionStopped);
                 attempt.RecordCall();
-                return await prompt.RunCallAsync(guardedCall, request, attempt.ApprovalUpdates, call.Token);
+                return await prompt.RunCallAsync(guardedCall, request, attempt.ApprovalUpdates, attempt.Chat?.Chat, call.Token);
             };
         }
 
@@ -548,7 +609,7 @@ internal sealed class HostSharing(
     }
 
     private sealed class SessionAttempt(
-        RelayTlsStream transport, Caller caller, ApprovalGate approvals, TimeProvider clock, HostCatalog catalog)
+        RelayTlsStream transport, Caller caller, ApprovalGate approvals, TimeProvider clock, HostCatalog catalog, HostEngine engine)
     {
         private readonly Lock _gate = new();
         private readonly TaskCompletionSource<string> _stopped = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -556,6 +617,8 @@ internal sealed class HostSharing(
         private bool _established;
         private bool _finished;
         private long _lastCall;
+        private SessionChat? _chat;
+        private Task _publishingChat = Task.CompletedTask;
 
         public RelayTlsStream Transport { get; } = transport;
         public Caller Caller { get; } = caller;
@@ -565,6 +628,26 @@ internal sealed class HostSharing(
         public CancellationToken CallsStopped => _callStop.Token;
         public Task Stopped => _stopped.Task;
         public string? StopReason => _stopped.Task.IsCompletedSuccessfully ? _stopped.Task.Result : null;
+        public SessionChat? Chat => Volatile.Read(ref _chat);
+        public Task PublishingChat => Volatile.Read(ref _publishingChat);
+
+        public bool TryStartChat(SessionChat chat, TunnelPeer tunnel, Task catalogSent, CancellationToken cancellationToken)
+        {
+            lock (_gate)
+            {
+                if (StopReason is not null)
+                {
+                    return false;
+                }
+
+                Volatile.Write(ref _publishingChat, chat.PublishAsync(tunnel, Transport, catalogSent, cancellationToken));
+                Volatile.Write(ref _chat, chat);
+                engine.SetSessionChat(chat.Chat, active: true);
+                return true;
+            }
+        }
+
+        public void StopCalls() => _callStop.Cancel();
 
         public bool TryEstablish()
         {
@@ -604,8 +687,12 @@ internal sealed class HostSharing(
                 }
 
                 Approvals.RevokeGrants(Caller.DeviceId);
+                if (Chat is { } chat)
+                {
+                    engine.SetSessionChat(chat.Chat, active: false);
+                }
+
                 _stopped.SetResult(reason);
-                _callStop.Cancel();
                 if (!_established)
                 {
                     Transport.Dispose();

@@ -90,6 +90,10 @@ public static class AddedServerRules
         {
             problems.Add(new("name", "files, terminal and servers are built in. Choose another name."));
         }
+        else if (draft.Name == ChatServer.Name)
+        {
+            problems.Add(new("name", "chat is built in. Choose another name."));
+        }
         else if (namesInUse.Contains(draft.Name, StringComparer.Ordinal))
         {
             problems.Add(new("name", $"Another shared server is called {draft.Name}. Choose another name."));

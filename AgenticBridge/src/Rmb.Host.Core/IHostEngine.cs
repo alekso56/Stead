@@ -27,7 +27,19 @@ public sealed record HostSnapshot(
 
     /// <summary>"Run commands without asking" is on (M3g-C1 §2.1).</summary>
     public bool RunWithoutAsking { get; init; }
+
+    /// <summary>Connected devices whose session has chat (M3j-C1 §6.1).</summary>
+    public IReadOnlyList<string> ChatDevices { get; init; } = [];
+
+    /// <summary>Every paired device, connected or not (M3j-C1 §6.1).</summary>
+    public IReadOnlyList<ConnectedDevice> PairedDevices { get; init; } = [];
+
+    /// <summary>A shared server is named "chat", so chat is off (M3j-C1 §6.1).</summary>
+    public bool ChatNameTaken { get; init; }
 }
+
+/// <summary>The result of the owner sending a chat message or answer (M3j-C1 §6.1).</summary>
+public sealed record ChatSendResult(bool Sent, string? Problem, string? EntryId = null);
 
 public sealed record PairingRequest(string DeviceId, string DeviceName, string Number);
 
@@ -82,4 +94,20 @@ public interface IHostEngine
 
     /// <summary>Turns "Run commands without asking" on or off (M3g-C1 §2); returns the state afterwards.</summary>
     bool SetRunWithoutAsking(bool on) => throw new NotSupportedException();
+
+    /// <summary>A device's stored chat, oldest first, with current states (M3j-C1 §6.1).</summary>
+    IReadOnlyList<Rmb.Tunnel.ChatEntry> ReadChat(string deviceId) => throw new NotSupportedException();
+
+    /// <summary>The owner sends a message to a device's AI (M3j-C1 §6.1).</summary>
+    ChatSendResult SendChat(string deviceId, string text) => throw new NotSupportedException();
+
+    /// <summary>The owner answers an open question (M3j-C1 §6.1).</summary>
+    ChatSendResult AnswerChat(string deviceId, string questionId, string text) => throw new NotSupportedException();
+
+    /// <summary>A chat entry of a device is new or changed (M3j-C1 §6.1).</summary>
+    event Action<ConnectedDevice, Rmb.Tunnel.ChatEntry>? ChatChanged
+    {
+        add { }
+        remove { }
+    }
 }

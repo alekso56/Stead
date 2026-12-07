@@ -23,9 +23,23 @@ public sealed partial class BridgeWindow : Window
     private Button? _editSource;
     private bool _closing;
 
+    /// <summary>A PC row's Chat button was clicked; the argument is that PC's alias (contract M3j-C1 §7.4).</summary>
+    public event Action<string>? ChatRequested;
+
+    /// <summary>With the "Chat with PC owners" tick box (contract M3j-C1 §7.4).</summary>
+    public BridgeWindow(PcsViewModel pcs, AddPcViewModel addPc, AppsViewModel apps, AdvancedViewModel advanced, ChatSettingViewModel chat)
+        : this(pcs, addPc, apps, advanced)
+    {
+        ChatEnabled.Content = ChatSettingViewModel.Label;
+        ChatHelp.Text = ChatSettingViewModel.Help;
+        ChatSetting.DataContext = chat;
+        Resources["BridgeChatVisibility"] = Visibility.Visible;
+    }
+
     public BridgeWindow(PcsViewModel pcs, AddPcViewModel addPc, AppsViewModel apps, AdvancedViewModel advanced)
     {
         InitializeComponent();
+        Resources["BridgeChatVisibility"] = Visibility.Collapsed;
         WindowFit.Apply(this);
         Language = XmlLanguage.GetLanguage(CultureInfo.CurrentCulture.IetfLanguageTag);
         _pcs = pcs;
@@ -174,6 +188,14 @@ public sealed partial class BridgeWindow : Window
         if (sender is Button { DataContext: PcRow row } source && RenameRequested is not null)
         {
             OpenPcEdit(row, source, rename: true);
+        }
+    }
+
+    private void OpenPcChat(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: PcRow { CanOpenChat: true } row })
+        {
+            ChatRequested?.Invoke(row.Alias);
         }
     }
 
@@ -327,6 +349,25 @@ public sealed partial class BridgeWindow : Window
 
     private async void ToggleHttp(object sender, RoutedEventArgs e) =>
         await (_httpAction = ChangeHttpAsync(HttpEnabled.IsChecked == true));
+
+    private void ChangeChat(object sender, RoutedEventArgs e)
+    {
+        if (sender is not CheckBox { DataContext: ChatSettingViewModel setting } box || setting.IsOn == box.IsChecked)
+        {
+            return;
+        }
+
+        try
+        {
+            setting.IsOn = box.IsChecked == true;
+            ShowMessage(ChatSettingMessage, string.Empty);
+        }
+        catch (Exception exception) when (BridgeApplication.IsActionError(exception))
+        {
+            box.SetCurrentValue(CheckBox.IsCheckedProperty, setting.IsOn);
+            ShowMessage(ChatSettingMessage, $"Could not change the chat setting. {exception.Message}", error: true);
+        }
+    }
 
     private async Task ChangeHttpAsync(bool enabled)
     {

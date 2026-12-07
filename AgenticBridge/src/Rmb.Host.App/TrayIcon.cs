@@ -21,6 +21,7 @@ internal sealed class TrayIcon : IDisposable
     private Icon? _drawing;
     private TrayState? _state;
     private bool _dark;
+    private Action? _openQuestion;
 
     internal TrayIcon(Action open, Action pauseOrResume, Action exit)
     {
@@ -29,6 +30,12 @@ internal sealed class TrayIcon : IDisposable
         _pauseItem.Click += (_, _) => pauseOrResume();
         _menu.Items.Add("Exit", null, (_, _) => exit());
         _notifyIcon.ContextMenuStrip = _menu;
+        _notifyIcon.BalloonTipClicked += (_, _) =>
+        {
+            var openQuestion = _openQuestion;
+            _openQuestion = null;
+            openQuestion?.Invoke();
+        };
         _notifyIcon.MouseClick += (_, args) =>
         {
             if (args.Button == Forms.MouseButtons.Left)
@@ -46,7 +53,19 @@ internal sealed class TrayIcon : IDisposable
     }
 
     internal void ShowRunningNotice() =>
-        _notifyIcon.ShowBalloonTip(5000, "Remote help", "Remote help is still running. Open it from this icon.", Forms.ToolTipIcon.Info);
+        ShowNotice("Remote help is still running. Open it from this icon.");
+
+    internal void ShowChatQuestion(string message, Action openQuestion)
+    {
+        const int limit = 255;
+        if (message.Length > limit)
+        {
+            var end = char.IsHighSurrogate(message[limit - 1]) ? limit - 1 : limit;
+            message = message[..end];
+        }
+
+        ShowNotice(message, openQuestion);
+    }
 
     internal void ShowUpdatedNotice(string message)
     {
@@ -61,6 +80,12 @@ internal sealed class TrayIcon : IDisposable
             }
             message = message[..end].TrimEnd() + "…";
         }
+        ShowNotice(message);
+    }
+
+    private void ShowNotice(string message, Action? openQuestion = null)
+    {
+        _openQuestion = openQuestion;
         _notifyIcon.ShowBalloonTip(5000, "Remote help", message, Forms.ToolTipIcon.Info);
     }
 

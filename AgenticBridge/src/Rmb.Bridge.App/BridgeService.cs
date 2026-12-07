@@ -24,10 +24,14 @@ public static class BridgeService
         var pipeName = BridgePipe.NameFor(directory);
         using var serviceLock = new FileStream(Path.Combine(directory, "serve.lock"), FileMode.OpenOrCreate, FileAccess.Write, FileShare.Read);
         var store = new PairedTargetStore(directory);
-        var targets = new BridgeTargets(settings.DeviceName, certificate, store, ready is null ? WriteApprovals : null);
+        var targets = new BridgeTargets(settings.DeviceName, certificate, store,
+            ready is null ? WriteApprovals : null, ready is null ? WriteConsoleLine : null);
         await using var bridge = new BridgeServer(
             new ToolNameRegistry(new JsonFileAliasStore(Path.Combine(directory, "aliases.json"))),
-            targets.WaitForInitialCatalogAsync, targets.WaitForTargetAsync);
+            targets.WaitForInitialCatalogAsync, targets.WaitForTargetAsync)
+        {
+            OfferChatInstructions = settings.ChatWithOwners,
+        };
 
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         await targets.ReloadAsync(bridge, lifetime.Token);
@@ -76,10 +80,13 @@ public static class BridgeService
         }
     }
 
-    private static void WriteApprovals(string alias, int pending)
+    private static void WriteApprovals(string alias, int pending) =>
+        WriteConsoleLine(FormattableString.Invariant($"TARGET {alias} APPROVALS {pending}"));
+
+    private static void WriteConsoleLine(string line)
     {
         var output = Console.Out;
-        output.WriteLine(FormattableString.Invariant($"TARGET {alias} APPROVALS {pending}"));
+        output.WriteLine(line);
         output.Flush();
     }
 

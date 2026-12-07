@@ -7,6 +7,7 @@ using Rmb.Host.Files;
 using Rmb.Host.Servers;
 using Rmb.Host.Terminal;
 using Rmb.RelayClient;
+using Rmb.Tunnel;
 using RelayLink = Rmb.RelayClient.RelayClient;
 
 namespace Rmb.Host.Core;
@@ -18,8 +19,9 @@ public sealed partial class HostEngine(HostSettings settings, IHostPrompts promp
     private readonly Lock _discoveryGate = new();
     private readonly Lock _snapshotGate = new();
     private readonly CancellationTokenSource _stopping = new();
-    private readonly Queue<(HostSnapshot Snapshot, Action<HostSnapshot> Notify)> _notifications = [];
+    private readonly Queue<Action> _notifications = [];
     private readonly Dictionary<string, (ConnectedDevice Device, int Count)> _sessions = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, OwnerChat> _chats = new(StringComparer.Ordinal);
     private readonly Dictionary<ConfiguredServer, string> _unavailable = new(ReferenceEqualityComparer.Instance);
 
     private HostSnapshot _current = new(false, false, [], null, [], [], 0, false, []);
@@ -45,6 +47,7 @@ public sealed partial class HostEngine(HostSettings settings, IHostPrompts promp
 
     /// <summary>Delivers snapshots in order on a background thread.</summary>
     public event Action<HostSnapshot>? Changed;
+    public event Action<ConnectedDevice, ChatEntry>? ChatChanged;
 
     public event Action<string>? Output;
     public event Action<string>? Error;
@@ -167,6 +170,86 @@ public sealed partial class HostEngine(HostSettings settings, IHostPrompts promp
 
     public IReadOnlyList<ActivityEntry> ReadActivity() => GetStarted(_activity).ReadAll();
 
+    public IReadOnlyList<ChatEntry> ReadChat(string deviceId)
+    {
+        lock (_snapshotGate)
+        {
+            return !IsPaired(deviceId) ? [] : GetStarted(_activity).ReadChat(deviceId).Select(record =>
+                new ChatEntry(record.Id, record.Time, ChatWireNames.ParseFrom(record.From), ChatWireNames.ParseKind(record.Kind),
+                    record.Text, ChatWireNames.ParseState(record.State))
+                {
+                    Choices = record.Choices,
+                    QuestionId = record.QuestionId,
+                }).ToArray();
+        }
+    }
+
+    public ChatSendResult SendChat(string deviceId, string text) => WriteChat(deviceId, chat => chat.Send(text));
+
+    public ChatSendResult AnswerChat(string deviceId, string questionId, string text) =>
+        WriteChat(deviceId, chat => chat.Answer(questionId, text));
+
+    private ChatSendResult WriteChat(string deviceId, Func<OwnerChat, ChatEntry> send)
+    {
+        OwnerChat? chat;
+        lock (_snapshotGate)
+        {
+            chat = IsPaired(deviceId) ? _chats.GetValueOrDefault(deviceId) : null;
+        }
+
+        if (chat is null)
+        {
+            return new ChatSendResult(false, "Chat isn't on for this device.");
+        }
+
+        try
+        {
+            return new ChatSendResult(true, null, send(chat).Id);
+        }
+        catch (ChatRefusedException refusal)
+        {
+            return new ChatSendResult(false, refusal.Message);
+        }
+    }
+
+    private bool IsPaired(string deviceId) => _current.PairedDevices.Any(device => device.DeviceId == deviceId);
+
+    internal void SetSessionChat(OwnerChat chat, bool active) => UpdateSnapshot(snapshot =>
+    {
+        if (active)
+        {
+            _chats[chat.DeviceId] = chat;
+        }
+        else if (_chats.GetValueOrDefault(chat.DeviceId) == chat)
+        {
+            _chats.Remove(chat.DeviceId);
+        }
+
+        var ids = _chats.Keys.Where(IsPaired).ToArray();
+        return snapshot.ChatDevices.SequenceEqual(ids) ? snapshot : snapshot with { ChatDevices = Array.AsReadOnly(ids) };
+    });
+
+    internal void RecordChat(ConnectedDevice device, ChatEntry entry)
+    {
+        GetStarted(_activity).RecordChat(new ChatRecord(entry.Id, entry.Time, device.DeviceId, device.Name,
+            ChatWireNames.Format(entry.From), ChatWireNames.Format(entry.Kind), entry.Text,
+            ChatWireNames.Format(entry.State), entry.Choices, entry.QuestionId));
+    }
+
+    internal void NotifyChatChanged(ConnectedDevice device, ChatEntry entry)
+    {
+        lock (_snapshotGate)
+        {
+            if (ChatChanged is { } changed)
+            {
+                foreach (var subscriber in changed.GetInvocationList().Cast<Action<ConnectedDevice, ChatEntry>>())
+                {
+                    QueueNotification(() => subscriber(device, entry));
+                }
+            }
+        }
+    }
+
     public ValueTask DisposeAsync()
     {
         lock (_lifecycle)
@@ -204,7 +287,12 @@ public sealed partial class HostEngine(HostSettings settings, IHostPrompts promp
             _activity.AddSecrets(catalog.SecretValues().Concat(discovery.SecretValues()).Distinct(StringComparer.Ordinal));
             _activity.DeleteExpired();
             _pairing = new HostPairing(settings, _identity.PublicKey, prompts, clock,
-                open => UpdateSnapshot(snapshot => snapshot with { PairingRequestOpen = open }), Write, Report);
+                open => UpdateSnapshot(snapshot => snapshot with { PairingRequestOpen = open }),
+                paired => UpdateSnapshot(snapshot => snapshot with
+                {
+                    PairedDevices = paired,
+                    ChatDevices = Array.AsReadOnly(_chats.Keys.Where(id => paired.Any(device => device.DeviceId == id)).ToArray()),
+                }), Write, Report);
             _configuredServers = new ConfiguredServerSupervisor(Write);
             var approvalPrompt = new HostApprovalPrompt(prompts,
                 delta => UpdateSnapshot(snapshot => snapshot with { PendingApprovals = snapshot.PendingApprovals + delta }),
@@ -222,7 +310,12 @@ public sealed partial class HostEngine(HostSettings settings, IHostPrompts promp
             {
                 _catalog = catalog;
                 _discoveryStatus = status;
-                return DescribeCatalog(snapshot with { SharingPaused = paused, Rules = rules.List() }, catalog);
+                return DescribeCatalog(snapshot with
+                {
+                    SharingPaused = paused,
+                    Rules = rules.List(),
+                    PairedDevices = _pairing.PairedDevices,
+                }, catalog);
             });
             _retention = DeleteExpiredDailyAsync(_activity, _stopping.Token);
             _relay = RelayLink.Start(settings.RelayUrl, _identity, settings.DeviceName, OnRelayEventAsync, Report);
@@ -359,6 +452,7 @@ public sealed partial class HostEngine(HostSettings settings, IHostPrompts promp
         return snapshot with
         {
             AiCanAddServers = settings.TerminalEnabled && settings.AiCanAddServers,
+            ChatNameTaken = catalog.Names.Contains(ChatServer.Name, StringComparer.Ordinal),
             Shared = snapshot.Shared.SequenceEqual(shared) ? snapshot.Shared : shared,
             Discovered = SameDiscovery(snapshot.Discovered, discovered) ? snapshot.Discovered : Array.AsReadOnly(discovered),
         };
@@ -452,12 +546,20 @@ public sealed partial class HostEngine(HostSettings settings, IHostPrompts promp
                 return;
             }
 
-            _notifications.Enqueue((snapshot, changed));
-            if (!_publishing)
+            foreach (var subscriber in changed.GetInvocationList().Cast<Action<HostSnapshot>>())
             {
-                _publishing = true;
-                ThreadPool.UnsafeQueueUserWorkItem(_ => PublishChanges(), null);
+                QueueNotification(() => subscriber(snapshot));
             }
+        }
+    }
+
+    private void QueueNotification(Action notify)
+    {
+        _notifications.Enqueue(notify);
+        if (!_publishing)
+        {
+            _publishing = true;
+            ThreadPool.UnsafeQueueUserWorkItem(_ => PublishChanges(), null);
         }
     }
 
@@ -465,26 +567,23 @@ public sealed partial class HostEngine(HostSettings settings, IHostPrompts promp
     {
         while (true)
         {
-            (HostSnapshot Snapshot, Action<HostSnapshot> Notify) notification;
+            Action notification;
             lock (_snapshotGate)
             {
-                if (!_notifications.TryDequeue(out notification))
+                if (!_notifications.TryDequeue(out notification!))
                 {
                     _publishing = false;
                     return;
                 }
             }
 
-            foreach (var subscriber in notification.Notify.GetInvocationList())
+            try
             {
-                try
-                {
-                    ((Action<HostSnapshot>)subscriber)(notification.Snapshot);
-                }
-                catch (Exception exception)
-                {
-                    Report($"Could not deliver the Host snapshot: {exception.GetType().Name}");
-                }
+                notification();
+            }
+            catch (Exception exception)
+            {
+                Report($"Could not deliver a Host update: {exception.GetType().Name}");
             }
         }
     }
@@ -548,6 +647,13 @@ public sealed partial class HostEngine(HostSettings settings, IHostPrompts promp
             {
                 await Task.WhenAll(_sharing?.WaitForSessionsAsync() ?? Task.CompletedTask,
                     _pairing?.WaitForConsentsAsync() ?? Task.CompletedTask, _retention ?? Task.CompletedTask).ConfigureAwait(false);
+                var flushed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                lock (_snapshotGate)
+                {
+                    QueueNotification(flushed.SetResult);
+                }
+
+                await flushed.Task.ConfigureAwait(false);
             }
             finally
             {

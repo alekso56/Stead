@@ -48,6 +48,10 @@ public sealed class TunnelPeer(SecureConnection connection)
         }
     }
 
+    /// <summary>Sends a chat entry (contract M3j-C1 §1.2); refuses an entry Parse would reject.</summary>
+    public Task SendChatAsync(ChatEntry entry, CancellationToken cancellationToken) =>
+        SendAsync(new { type = "chat", entry = ChatWireEntry.FromEntry(entry) }, cancellationToken);
+
     public Task SendCatalogAsync(IEnumerable<string> serverNames, CancellationToken cancellationToken) =>
         SendAsync(new { type = "catalog", servers = serverNames.Select(name => new { name }).ToArray() }, cancellationToken);
 

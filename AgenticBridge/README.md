@@ -4,7 +4,7 @@ Let an AI app on one Windows PC use tools on another Windows PC, wherever it is,
 
 The person who owns the PC installs **RemoteHelp**, chooses what to share (folders, a terminal, MCP servers already on the PC) and approves what the AI asks to do. The person using the AI installs the **Bridge**, which shows every shared PC's tools to Claude Desktop, Claude Code or ChatGPT desktop as one MCP server. A small relay connects the two over the internet. Everything between the Bridge and RemoteHelp is end-to-end encrypted; the relay only forwards.
 
-Version 0.3.4. Windows 10 22H2, Windows 10 Enterprise / IoT Enterprise LTSC 2021 and Windows 11, x64, English UI.
+Version 0.3.5. Windows 10 22H2, Windows 10 Enterprise / IoT Enterprise LTSC 2021 and Windows 11, x64, English UI.
 
 ## Screens
 
@@ -13,6 +13,7 @@ Version 0.3.4. Windows 10 22H2, Windows 10 Enterprise / IoT Enterprise LTSC 2021
 | ![Bridge](screenshots/1-bridge-light.png) **Bridge:** paired PCs and AI apps | ![RemoteHelp Home](screenshots/2-remotehelp-home-light.png) **RemoteHelp Home:** what is shared, who is connected |
 | ![Choose what to share](screenshots/3-remotehelp-choose-what-to-share-light.png) **Choose what to share:** folders, Terminal, servers | ![Approval](screenshots/4-remotehelp-approval-light.png) **Approval:** the owner allows or denies each request |
 | ![Activity](screenshots/5-remotehelp-activity-light.png) **Activity:** everything the AI did, with the full command | ![Pairing code](screenshots/6-remotehelp-pairing-code-light.png) **Let someone connect:** a one-time pairing code |
+| ![Chat](screenshots/7-remotehelp-chat-light.png) **Chat:** read what the AI says, answer its questions, write to it | |
 
 Dark versions are in `screenshots/`. Names and paths in them are sample data.
 
@@ -28,8 +29,8 @@ ChatGPT        ┘                           │          ├─ Terminal (built
 ```
 
 - **Relay** (`src/Rmb.Relay`): an ASP.NET Core service in Docker, published through a Cloudflare tunnel so no router port is opened. It matches pairing codes and forwards encrypted frames between paired devices. It stores device public keys and pairings, never content.
-- **RemoteHelp** (`src/Rmb.Host.*`): the owner's tray app. Pairing and consent, what to share, approval windows, the Activity log (kept 90 days, with passwords and keys removed), Pause sharing. If RemoteHelp isn't running, nothing is shared.
-- **Bridge** (`src/Rmb.Bridge.*`): the tray app on the AI side. It holds the relay connection, pairs with RemoteHelp PCs, prefixes each PC's tools with its name (for example `laptop_files_read_file`) and writes the AI apps' MCP configuration. When an AI app needs it and it isn't running, the AI app starts it in the tray.
+- **RemoteHelp** (`src/Rmb.Host.*`): the owner's tray app. Pairing and consent, what to share, approval windows, the Activity log (kept 90 days, with passwords and keys removed), the Chat page, Pause sharing. If RemoteHelp isn't running, nothing is shared.
+- **Bridge** (`src/Rmb.Bridge.*`): the tray app on the AI side. It holds the relay connection, pairs with RemoteHelp PCs, prefixes each PC's tools with its name (for example `laptop_files_read_file`) and writes the AI apps' MCP configuration. It also gives the AI three chat tools for each PC (`tell_owner`, `ask_owner`, `read_messages`), unless **Chat with PC owners** is unticked under Advanced, and shows each PC's chat read-only. When an AI app needs it and it isn't running, the AI app starts it in the tray.
 - **rmb-mcp** (`src/Rmb.Bridge.Shim`): the small stdio MCP server each AI app starts. It passes MCP messages to the Bridge over a named pipe that only the current user can open.
 
 ### Safety model
@@ -38,6 +39,7 @@ ChatGPT        ┘                           │          ├─ Terminal (built
 - Nothing is shared by default. Files can be read-only; changing files is a separate tick box.
 - By default every Terminal command and every file change opens an approval window, which denies by itself after two minutes. The owner can allow a command until the AI disconnects, always allow it, or (opt-in, never saved) run every command without asking until the AI disconnects.
 - The AI can add MCP servers only if the owner ticks a box, and the owner approves every add, change and removal.
+- Chat works only with paired PCs while they're connected, and only between one Bridge and one PC. The chat tools change nothing on the PC and can't approve anything; owner messages reach the AI labelled as coming from the PC's owner, not the AI's user. Chat is plain text, at most 2,000 characters a message and 10 AI messages a minute, and is kept in Activity for 90 days.
 - Updates are signed with an ECDSA P-256 release key and checked before they're applied.
 
 ## Quick start (build it yourself)
@@ -66,7 +68,7 @@ You need Windows, the .NET SDK 10.0.404 or later, Docker on a server you own (fo
 
    ```powershell
    dotnet tool restore
-   pwsh build/package.ps1 -Version 0.3.4 -Output D:\rmb-package
+   pwsh build/package.ps1 -Version 0.3.5 -Output D:\rmb-package
    ```
 
    This publishes both apps self-contained for win-x64 and packs them with Velopack. The installers are `D:\rmb-package\host\RemoteHelp-win-Setup.exe` and `D:\rmb-package\bridge\RemoteMcpBridge-win-Setup.exe`.

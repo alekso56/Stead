@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Builder;
 using Rmb.Bridge.Routing;
+using Rmb.Tunnel;
 
 namespace Rmb.Bridge.App;
 
@@ -9,6 +10,7 @@ internal sealed class BridgeSession(
     : IAsyncDisposable
 {
     private readonly SemaphoreSlim _endpointChanges = new(1);
+    private readonly Lock _chatChanges = new();
     private WebApplication? _http;
     private bool _disposed;
 
@@ -16,7 +18,28 @@ internal sealed class BridgeSession(
 
     internal BridgePairing Pairing => pairing;
 
-    internal (PairedTarget Target, bool Online, int PendingApprovals)[] Snapshot() => targets.Snapshot();
+    internal bool ChatWithOwners => bridge.OfferChatInstructions;
+
+    internal BridgeChatLog ChatLog => targets.ChatLog;
+
+    internal (PairedTarget Target, bool Online, int PendingApprovals, bool? UsesChat)[] Snapshot() => targets.Snapshot();
+
+    internal (PairedTarget Target, IReadOnlyList<ChatEntry> Entries)? ReadChat(string alias) => targets.ReadChat(alias);
+
+    internal (PairedTarget Target, IReadOnlyList<ChatEntry> Entries)? ReadChatForPeer(string deviceId) => targets.ReadChatForPeer(deviceId);
+
+    internal void SetChat(bool on)
+    {
+        lock (_chatChanges)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (ChatWithOwners != on)
+            {
+                BridgeChatSettings.Write(directory, on);
+                targets.SetChat(bridge, on);
+            }
+        }
+    }
 
     internal Task ReloadAsync(CancellationToken cancellationToken) => targets.ReloadAsync(bridge, cancellationToken);
 
@@ -100,7 +123,10 @@ internal sealed class BridgeSession(
         await _endpointChanges.WaitAsync().ConfigureAwait(false);
         try
         {
-            _disposed = true;
+            lock (_chatChanges)
+            {
+                _disposed = true;
+            }
             await StopHttpAsync().ConfigureAwait(false);
         }
         finally

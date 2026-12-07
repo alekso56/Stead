@@ -56,6 +56,7 @@ public sealed class WindowFitTests
     [
         "MainWindow", "FirstRunWindow", "SharingSettingsFirstRun", "SharingSettingsEdit", "ApprovalWindow", "ApprovalWindowOnce",
         "PairRequestWindow", "PairingCodeWindow", "FirstRunCancelDialog", "BannerWindow", "BridgeWindow", "BridgeSetupWindow",
+        "MainWindowChat", "BridgeWindowChat", "PcChatWindow",
     ];
 
     [Fact]
@@ -163,7 +164,8 @@ public sealed class WindowFitTests
 
             var (expectedWidth, expectedHeight) = name switch
             {
-                "MainWindow" or "FirstRunWindow" or "BridgeWindow" => (900.0, (double?)640),
+                "MainWindow" or "FirstRunWindow" or "BridgeWindow" or "MainWindowChat" or "BridgeWindowChat" => (900.0, (double?)640),
+                "PcChatWindow" => (560, null),
                 "ApprovalWindow" or "ApprovalWindowOnce" => (520, null),
                 "PairRequestWindow" or "PairingCodeWindow" or "FirstRunCancelDialog" => (460, null),
                 "BannerWindow" => (640, null),
@@ -192,6 +194,36 @@ public sealed class WindowFitTests
         {
             case "MainWindow":
                 return (new MainWindow(new HomeViewModel(engine), new ActivityViewModel(engine)), [], () => { });
+            case "MainWindowChat":
+            {
+                // The Chat page with long messages and an open question with four choices (contract M3j-C1 §6.3).
+                var chat = new ChatViewModel(engine) { IsVisible = true };
+                var window = new MainWindow(new HomeViewModel(engine), new ActivityViewModel(engine), chat);
+                ((RadioButton)window.FindName("ChatNav")).IsChecked = true;
+                return (window, ["Send"], chat.Dispose);
+            }
+
+            case "BridgeWindowChat":
+            {
+                var profile = Directory.CreateTempSubdirectory("rmb-ui-fit-").FullName;
+                var connector = new AppConnector(UserFolders.UnderProfile(profile), @"C:\RMB\rmb-mcp.exe", @"C:\RMB\data", null, TimeProvider.System);
+                const string unavailable = "Chat isn't available: RemoteHelp on this PC is older than 0.3.5, or a server there is named \"chat\".";
+                var window = new BridgeWindow(
+                    new PcsViewModel(
+                    [
+                        new PcRow("perpc", "Per's PC", "Online") { ChatText = "Chat on", CanOpenChat = true },
+                        new PcRow("annapc", LongName, "Waiting for approval") { ChatText = unavailable, CanOpenChat = true },
+                        new PcRow("mumpc", "Mum's laptop", "Offline") { CanOpenChat = true },
+                    ]),
+                    new AddPcViewModel((_, _, _, _) => Task.FromResult(new PairOutcome(true, null))),
+                    new AppsViewModel(connector),
+                    new AdvancedViewModel(),
+                    new ChatSettingViewModel(true, _ => { }));
+                return (window, [], () => Directory.Delete(profile, recursive: true));
+            }
+
+            case "PcChatWindow":
+                return (new PcChatWindow(new PcChatViewModel(LongName, SampleEngine.ChatEntries)), ["Close"], () => { });
             case "FirstRunWindow":
                 return (new FirstRunWindow(new FirstRunViewModel()), ["Cancel", "Next: choose what to share"], () => { });
             case "SharingSettingsFirstRun" or "SharingSettingsEdit":
@@ -469,9 +501,29 @@ public sealed class WindowFitTests
             [
                 new ApprovalRule("a1b2c3d4e5f6", Anna.DeviceId, Anna.Name, "terminal", "run_command", "git", DateTimeOffset.UtcNow),
                 new ApprovalRule("b1b2c3d4e5f6", Anna.DeviceId, Anna.Name, "files", "write_file", null, DateTimeOffset.UtcNow),
-            ]);
+            ])
+        {
+            ChatDevices = [Anna.DeviceId],
+            PairedDevices = [Anna, new ConnectedDevice("fedcba9876543210fedcba9876543210", "Per's other PC")],
+        };
 
         public event Action<HostSnapshot>? Changed;
+
+        public static IReadOnlyList<Rmb.Tunnel.ChatEntry> ChatEntries { get; } =
+        [
+            new("a1", DateTimeOffset.Now.AddMinutes(-9), Rmb.Tunnel.ChatFrom.Ai, Rmb.Tunnel.ChatKind.Message,
+                string.Join(' ', Enumerable.Repeat("I'm going to move the old installers in Downloads into a folder called Old installers.", 6)), Rmb.Tunnel.ChatState.Shown),
+            new("o1", DateTimeOffset.Now.AddMinutes(-8), Rmb.Tunnel.ChatFrom.Owner, Rmb.Tunnel.ChatKind.Message,
+                "Keep anything from this year. " + LongFolder, Rmb.Tunnel.ChatState.Seen),
+            new("o2", DateTimeOffset.Now.AddMinutes(-7), Rmb.Tunnel.ChatFrom.Owner, Rmb.Tunnel.ChatKind.Message, "And the photos.", Rmb.Tunnel.ChatState.Waiting),
+            new("q1", DateTimeOffset.Now.AddMinutes(-6), Rmb.Tunnel.ChatFrom.Ai, Rmb.Tunnel.ChatKind.Question,
+                "Can I delete the 3 copies of holiday.zip in " + LongFolder + "?", Rmb.Tunnel.ChatState.Open)
+            {
+                Choices = ["Yes, delete them", "No, keep them all", "Keep only the newest", new string('W', 40)],
+            },
+        ];
+
+        public IReadOnlyList<Rmb.Tunnel.ChatEntry> ReadChat(string deviceId) => deviceId == Anna.DeviceId ? ChatEntries : [];
 
         public Task<PairingCode> CreatePairingCodeAsync(CancellationToken cancellationToken) =>
             Task.FromResult(new PairingCode("48210937", DateTimeOffset.UtcNow.AddMinutes(10)));
