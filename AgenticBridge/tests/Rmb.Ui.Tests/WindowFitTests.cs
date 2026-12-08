@@ -168,7 +168,7 @@ public sealed class WindowFitTests
                 "PcChatWindow" => (560, null),
                 "ApprovalWindow" or "ApprovalWindowOnce" => (520, null),
                 "PairRequestWindow" or "PairingCodeWindow" or "FirstRunCancelDialog" => (460, null),
-                "BannerWindow" => (640, null),
+                "BannerWindow" => (460, 240),
                 "SharingSettingsFirstRun" or "SharingSettingsEdit" => (680, null),
                 "BridgeSetupWindow" => (400, null),
                 _ => throw new ArgumentOutOfRangeException(nameof(name)),
@@ -278,7 +278,7 @@ public sealed class WindowFitTests
                 return ((Window)Internal(typeof(MainWindow).Assembly, "Rmb.Host.App.Views.FirstRunCancelDialog"),
                     [FirstRunViewModel.CloseAppText, FirstRunViewModel.KeepSettingUpText], () => { });
             case "BannerWindow":
-                return (new BannerWindow(new BannerViewModel(engine)), ["Disconnect"], () => { });
+                return (new BannerWindow(new BannerViewModel(engine)), [], () => { });
             case "BridgeWindow":
             {
                 var profile = Directory.CreateTempSubdirectory("rmb-ui-fit-").FullName;

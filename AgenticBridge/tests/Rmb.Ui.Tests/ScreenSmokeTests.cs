@@ -66,10 +66,10 @@ public sealed class ScreenSmokeTests
 
     [Theory]
     [MemberData(nameof(Themes))]
-    public void T_S3_03_banner_window_renders_640_wide(bool dark) => OnSta(() =>
+    public void T_S3_03_banner_window_renders_460_wide(bool dark) => OnSta(() =>
     {
         var engine = new SampleEngine();
-        AssertRenders(new BannerWindow(new BannerViewModel(engine)), dark, 640, null);
+        AssertRenders(new BannerWindow(new BannerViewModel(engine)), dark, 460, 240);
     });
 
     [Theory]

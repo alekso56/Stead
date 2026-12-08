@@ -17,6 +17,7 @@ internal sealed class HostPreferences
             ["--data-dir", var path] when !string.IsNullOrWhiteSpace(path) => Path.GetFullPath(path),
             _ => throw new ArgumentException("Usage: RemoteHelp [--data-dir <folder>] [--autostart]"),
         };
+        UiState = new UiStateFile(DirectoryPath);
     }
 
     internal static string DefaultDirectory =>
@@ -28,7 +29,7 @@ internal sealed class HostPreferences
 
     internal string DirectoryPath { get; }
 
-    private string UiStatePath => Path.Combine(DirectoryPath, "ui-state.json");
+    internal UiStateFile UiState { get; }
 
     internal static Uri? PackagedRelay()
     {
@@ -56,19 +57,7 @@ internal sealed class HostPreferences
         DeviceStorage.Write(Path.Combine(DirectoryPath, "settings.json"), settings);
     }
 
-    internal bool HasShownTrayNotice()
-    {
-        try
-        {
-            return DeviceStorage.Read<UiState>(UiStatePath).TrayNoticeShown;
-        }
-        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
-        {
-            return false;
-        }
-    }
+    internal bool HasShownTrayNotice() => UiState.TrayNoticeShown;
 
-    internal void SaveTrayNoticeShown() => DeviceStorage.Write(UiStatePath, new UiState(TrayNoticeShown: true));
-
-    private sealed record UiState(bool TrayNoticeShown);
+    internal void SaveTrayNoticeShown() => UiState.SaveTrayNoticeShown();
 }

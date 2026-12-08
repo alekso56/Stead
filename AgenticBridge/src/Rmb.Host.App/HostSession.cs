@@ -13,6 +13,8 @@ namespace Rmb.Host.App;
 internal sealed class HostSession : IAsyncDisposable
 {
     private readonly HostSettings _settings;
+    private readonly UiStateFile _uiState;
+    private readonly RollingLog _log;
     private readonly Dispatcher _dispatcher;
     private readonly Action<Window> _applyTheme;
     private readonly Func<bool, Task> _setTerminal;
@@ -37,11 +39,13 @@ internal sealed class HostSession : IAsyncDisposable
     private bool _stopping;
     private bool _ready;
 
-    internal HostSession(HostSettings settings, Dispatcher dispatcher, Action<Window> applyTheme, RollingLog log,
+    internal HostSession(HostSettings settings, UiStateFile uiState, Dispatcher dispatcher, Action<Window> applyTheme, RollingLog log,
         Func<bool, Task> setTerminal, Func<bool, Task> setAiCanAddServers,
         Action<MainWindow> configureMainWindow, Action cancelUpdateCheck)
     {
         _settings = settings;
+        _uiState = uiState;
+        _log = log;
         _dispatcher = dispatcher;
         _applyTheme = applyTheme;
         _setTerminal = setTerminal;
@@ -80,7 +84,13 @@ internal sealed class HostSession : IAsyncDisposable
         _chat = new ChatViewModel(_engine);
         _engine.ChatChanged += OnChatChanged;
         _bannerViewModel = new BannerViewModel(_engine);
-        _bannerViewModel.PropertyChanged += (_, _) => UpdateBanner();
+        _bannerViewModel.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(BannerViewModel.IsVisible))
+            {
+                UpdateBanner();
+            }
+        };
         _engine.Changed += OnEngineChanged;
         _ready = true;
         UpdateBanner();
@@ -134,6 +144,12 @@ internal sealed class HostSession : IAsyncDisposable
         _main?.ShowChat(deviceId);
     }
 
+    private void OpenHome()
+    {
+        Open();
+        _main?.ShowHome();
+    }
+
     internal void PauseOrResume() => _home?.PauseOrResume.Execute(null);
 
     internal void SetUpdateCheckInProgress(bool checking) => _main?.SetUpdateCheckInProgress(checking);
@@ -169,13 +185,33 @@ internal sealed class HostSession : IAsyncDisposable
         }
     }
 
-    internal void PositionBanner() => _banner?.PositionAtTop();
+    internal void PositionBanner()
+    {
+        if (_banner is null)
+        {
+            return;
+        }
+
+        OrbPlace? saved;
+        try
+        {
+            saved = _uiState.Orb;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            _log.Write($"Orb position could not be read: {exception.Message}");
+            saved = _banner.Place;
+        }
+
+        _banner.RestorePlace(saved);
+    }
 
     internal void StopAfterDispatcher() => _engine.DisposeAsync().AsTask().GetAwaiter().GetResult();
 
     public async ValueTask DisposeAsync()
     {
         _stopping = true;
+        _bannerViewModel?.Close();
         _engine.Changed -= OnEngineChanged;
         _engine.ChatChanged -= OnChatChanged;
         _chat?.Dispose();
@@ -286,15 +322,29 @@ internal sealed class HostSession : IAsyncDisposable
         }
         if (_banner is null)
         {
-            var banner = new BannerWindow(_bannerViewModel, _chat, () => OpenChat());
+            var banner = new BannerWindow(_bannerViewModel, _chat, () => OpenChat(), OpenHome);
             banner.Closing += (_, args) =>
             {
                 args.Cancel = !_stopping && _bannerViewModel.IsVisible;
             };
             banner.Closed += (_, _) => _banner = null;
+            banner.PlaceChanged += SaveBannerPlace;
             _banner = banner;
             _applyTheme(banner);
+            PositionBanner();
             banner.Show();
+        }
+    }
+
+    private void SaveBannerPlace(OrbPlace place)
+    {
+        try
+        {
+            _uiState.SaveOrb(place);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            _log.Write($"Orb position could not be saved: {exception.Message}");
         }
     }
 

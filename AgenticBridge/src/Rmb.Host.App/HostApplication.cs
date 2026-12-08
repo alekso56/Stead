@@ -178,7 +178,7 @@ internal sealed class HostApplication : IDisposable
 
     private async Task StartSessionAsync(HostSettings settings)
     {
-        var session = new HostSession(settings, _app.Dispatcher, ApplyWindowTheme, _log, SetTerminalAsync,
+        var session = new HostSession(settings, _preferences.UiState, _app.Dispatcher, ApplyWindowTheme, _log, SetTerminalAsync,
             SetAiCanAddServersAsync, ConfigureMainWindow, CancelUpdateCheck);
         _settings = settings;
         _session = session;

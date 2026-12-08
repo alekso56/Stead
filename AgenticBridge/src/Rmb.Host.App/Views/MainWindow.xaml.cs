@@ -71,6 +71,8 @@ public sealed partial class MainWindow : Window
     internal bool ShowingActivity => ActivityNav.IsChecked == true;
     internal bool ShowingDevices => DevicesNav.IsChecked == true;
 
+    internal void ShowHome() => HomeNav.IsChecked = true;
+
     internal void ShowChat(string? deviceId)
     {
         if (_chat is null)

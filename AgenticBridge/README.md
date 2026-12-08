@@ -13,7 +13,7 @@ Version 0.3.5. Windows 10 22H2, Windows 10 Enterprise / IoT Enterprise LTSC 2021
 | ![Bridge](screenshots/1-bridge-light.png) **Bridge:** paired PCs and AI apps | ![RemoteHelp Home](screenshots/2-remotehelp-home-light.png) **RemoteHelp Home:** what is shared, who is connected |
 | ![Choose what to share](screenshots/3-remotehelp-choose-what-to-share-light.png) **Choose what to share:** folders, Terminal, servers | ![Approval](screenshots/4-remotehelp-approval-light.png) **Approval:** the owner allows or denies each request |
 | ![Activity](screenshots/5-remotehelp-activity-light.png) **Activity:** everything the AI did, with the full command | ![Pairing code](screenshots/6-remotehelp-pairing-code-light.png) **Let someone connect:** a one-time pairing code |
-| ![Chat](screenshots/7-remotehelp-chat-light.png) **Chat:** read what the AI says, answer its questions, write to it | |
+| ![Chat](screenshots/7-remotehelp-chat-light.png) **Chat:** read what the AI says, answer its questions, write to it | ![Orb](screenshots/8-remotehelp-orb-light.png) **While an AI is connected:** an orb on the screen edge; point at it for Chat, Disconnect and Open |
 
 Dark versions are in `screenshots/`. Names and paths in them are sample data.
 
@@ -29,7 +29,7 @@ ChatGPT        ┘                           │          ├─ Terminal (built
 ```
 
 - **Relay** (`src/Rmb.Relay`): an ASP.NET Core service in Docker, published through a Cloudflare tunnel so no router port is opened. It matches pairing codes and forwards encrypted frames between paired devices. It stores device public keys and pairings, never content.
-- **RemoteHelp** (`src/Rmb.Host.*`): the owner's tray app. Pairing and consent, what to share, approval windows, the Activity log (kept 90 days, with passwords and keys removed), the Chat page, Pause sharing. If RemoteHelp isn't running, nothing is shared.
+- **RemoteHelp** (`src/Rmb.Host.*`): the owner's tray app. Pairing and consent, what to share, approval windows, the Activity log (kept 90 days, with passwords and keys removed), the Chat page, Pause sharing. While an AI is connected, an orb on the screen edge shows it; it can be dragged to the left, right or top edge but not hidden. If RemoteHelp isn't running, nothing is shared.
 - **Bridge** (`src/Rmb.Bridge.*`): the tray app on the AI side. It holds the relay connection, pairs with RemoteHelp PCs, prefixes each PC's tools with its name (for example `laptop_files_read_file`) and writes the AI apps' MCP configuration. It also gives the AI three chat tools for each PC (`tell_owner`, `ask_owner`, `read_messages`), unless **Chat with PC owners** is unticked under Advanced, and shows each PC's chat read-only. When an AI app needs it and it isn't running, the AI app starts it in the tray.
 - **rmb-mcp** (`src/Rmb.Bridge.Shim`): the small stdio MCP server each AI app starts. It passes MCP messages to the Bridge over a named pipe that only the current user can open.
 
