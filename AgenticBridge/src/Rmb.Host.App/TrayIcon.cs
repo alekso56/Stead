@@ -1,12 +1,13 @@
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Windows;
 using SolidColorBrush = System.Windows.Media.SolidColorBrush;
-using Point = System.Drawing.Point;
 using Rmb.Host.Core;
 using Rmb.Host.Presentation;
+using Rmb.Ui.Theme;
 using Color = System.Drawing.Color;
 using Forms = System.Windows.Forms;
 
@@ -15,6 +16,13 @@ namespace Rmb.Host.App;
 internal sealed class TrayIcon : IDisposable
 {
     private const int TooltipLimit = 127;
+    private const int IconSize = 32;
+    private static readonly Lazy<Bitmap> Head = new(() =>
+    {
+        using var stream = Logo.OpenHead();
+        using var image = new Bitmap(stream);
+        return new Bitmap(image);
+    });
     private readonly Forms.NotifyIcon _notifyIcon = new();
     private readonly Forms.ContextMenuStrip _menu = new() { ShowImageMargin = false };
     private readonly Forms.ToolStripMenuItem _pauseItem = new("Pause sharing");
@@ -159,41 +167,21 @@ internal sealed class TrayIcon : IDisposable
 
     private static Icon Draw(TrayState state, ResourceDictionary theme)
     {
-        var role = state switch
-        {
-            TrayState.Ready => "Primary",
-            TrayState.Connected => "Success",
-            TrayState.WaitingForYou => "Warning",
-            _ => "TrayOff",
-        };
-        using var bitmap = new Bitmap(32, 32);
+        using var bitmap = new Bitmap(IconSize, IconSize);
         using (var graphics = Graphics.FromImage(bitmap))
         {
-            graphics.ScaleTransform(32f / 24, 32f / 24);
-            graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            using var shield = new GraphicsPath();
-            shield.AddLines([new Point(12, 2), new Point(20, 6), new Point(20, 11)]);
-            shield.AddBezier(20, 11, 20, 16, 17, 20, 12, 22);
-            shield.AddBezier(12, 22, 7, 20, 4, 16, 4, 11);
-            shield.AddLines([new Point(4, 11), new Point(4, 6), new Point(12, 2)]);
-            shield.CloseFigure();
-            using var fill = new SolidBrush(ReadColor(theme, role));
-            using var mark = new SolidBrush(ReadColor(theme, "SurfaceContainerLowest"));
-            using var stroke = new Pen(mark, 2);
-            graphics.FillPath(fill, shield);
-            switch (state)
+            if (state == TrayState.NotSharing)
             {
-                case TrayState.NotSharing:
-                    graphics.DrawLine(stroke, 9, 9, 15, 15);
-                    graphics.DrawLine(stroke, 15, 9, 9, 15);
-                    break;
-                case TrayState.Connected:
-                    graphics.FillEllipse(mark, 9, 8, 6, 6);
-                    break;
-                case TrayState.WaitingForYou:
-                    graphics.DrawLine(stroke, 12, 7, 12, 13);
-                    graphics.DrawLine(stroke, 12, 15, 12, 17);
-                    break;
+                DrawPausedHead(graphics);
+            }
+            else
+            {
+                DrawHead(graphics);
+            }
+
+            if (state != TrayState.Ready)
+            {
+                DrawBadge(graphics, state, theme);
             }
         }
 
@@ -206,6 +194,80 @@ internal sealed class TrayIcon : IDisposable
         finally
         {
             DestroyIcon(handle);
+        }
+    }
+
+    private static void DrawHead(Graphics graphics)
+    {
+        graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
+        graphics.PixelOffsetMode = PixelOffsetMode.Half;
+        using var attributes = new ImageAttributes();
+        var head = Head.Value;
+        lock (head)
+        {
+            graphics.DrawImage(head, new Rectangle(0, 0, IconSize, IconSize), 0, 0,
+                head.Width, head.Height, GraphicsUnit.Pixel, attributes);
+        }
+    }
+
+    private static void DrawPausedHead(Graphics graphics)
+    {
+        // Apply the fade after scaling so bicubic interpolation cannot overshoot the alpha limit.
+        using var scaled = new Bitmap(IconSize, IconSize);
+        using (var scale = Graphics.FromImage(scaled))
+        {
+            DrawHead(scale);
+        }
+
+        using var attributes = new ImageAttributes();
+        attributes.SetColorMatrix(new ColorMatrix([
+            [0.2126f, 0.2126f, 0.2126f, 0, 0],
+            [0.7152f, 0.7152f, 0.7152f, 0, 0],
+            [0.0722f, 0.0722f, 0.0722f, 0, 0],
+            [0, 0, 0, 0.45f, 0],
+            [0, 0, 0, 0, 1],
+        ]));
+        graphics.InterpolationMode = InterpolationMode.NearestNeighbor;
+        graphics.PixelOffsetMode = PixelOffsetMode.Half;
+        graphics.DrawImage(scaled, new Rectangle(0, 0, IconSize, IconSize), 0, 0,
+            IconSize, IconSize, GraphicsUnit.Pixel, attributes);
+    }
+
+    private static void DrawBadge(Graphics graphics, TrayState state, ResourceDictionary theme)
+    {
+        var role = state switch
+        {
+            TrayState.Connected => "Success",
+            TrayState.WaitingForYou => "Warning",
+            _ => "TrayOff",
+        };
+
+        graphics.SmoothingMode = SmoothingMode.None;
+        graphics.CompositingMode = CompositingMode.SourceCopy;
+        using (var clear = new SolidBrush(Color.Transparent))
+        {
+            graphics.FillEllipse(clear, 14, 14, 20, 20);
+        }
+
+        graphics.CompositingMode = CompositingMode.SourceOver;
+        graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        using var fill = new SolidBrush(ReadColor(theme, role));
+        graphics.FillEllipse(fill, 17, 17, 14, 14);
+        if (state == TrayState.Connected)
+        {
+            return;
+        }
+
+        using var mark = new SolidBrush(ReadColor(theme, "SurfaceContainerLowest"));
+        using var stroke = new Pen(mark, 2);
+        if (state == TrayState.WaitingForYou)
+        {
+            graphics.DrawLine(stroke, 24, 19.5f, 24, 25.5f);
+            graphics.FillEllipse(mark, 23, 27, 2, 2);
+        }
+        else
+        {
+            graphics.DrawLine(stroke, 20.5f, 24, 27.5f, 24);
         }
     }
 

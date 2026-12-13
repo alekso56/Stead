@@ -15,8 +15,9 @@
         <Border Background="{DynamicResource SurfaceContainerLow}" BorderBrush="{DynamicResource OutlineVariant}" BorderThickness="0,0,1,0">
             <StackPanel Margin="12,20">
                 <StackPanel Orientation="Horizontal" Margin="12,4,12,20">
-                    <Path Width="22" Height="22" Stretch="Uniform" Stroke="{DynamicResource Primary}" StrokeThickness="1.8"
-                          Data="M4,7 V17 M4,12 H10 M14,12 H20 M20,7 V17 M10,12 A2,2 0 1 0 14,12 A2,2 0 1 0 10,12" />
+                    <Image x:Name="AppLogo" Width="24" Height="24" VerticalAlignment="Center" IsHitTestVisible="False"
+                           Source="pack://application:,,,/Rmb.Ui.Theme;component/Logo/head.png"
+                           RenderOptions.BitmapScalingMode="HighQuality" />
                     <TextBlock Text="Bridge" FontSize="15" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center" />
                 </StackPanel>
                 <RadioButton x:Name="PcsNav" GroupName="BridgePages" Content="PCs and apps" Style="{DynamicResource NavigationItem}" Checked="SelectPage" />

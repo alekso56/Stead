@@ -267,6 +267,67 @@ public sealed class ChatWindowTests
         }
     });
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void T_WAIT_32_the_chat_page_shows_the_waiting_line_only_while_the_ai_waits(bool dark) => OnSta(() =>
+    {
+        // FS §3.8 "Waiting for the owner" (DEV-018); contract M3l-C1 §3.
+        foreach (var waiting in new[] { true, false })
+        {
+            var engine = new Engine { Waits = waiting ? [new ChatWait(Anna.DeviceId, At.AddMinutes(28))] : [] };
+            using var chat = new ChatViewModel(engine);
+            var window = new MainWindow(new HomeViewModel(engine), new ActivityViewModel(engine), chat);
+            try
+            {
+                WindowFit.Apply(window, new Rect(0, 0, 1093, 582));
+                ThemeManager.Apply(window.Resources, dark);
+                var content = (FrameworkElement)window.Content;
+                ((RadioButton)window.FindName("ChatNav")).IsChecked = true;
+                Layout(content);
+                var page = Find<FrameworkElement>(content, element => element.Name == "ChatPage")!;
+                // The window is laid out but never shown, so IsVisible stays false: check Visibility and the arranged height.
+                var line = Named<TextBlock>(page, "WaitingLine");
+                if (waiting)
+                {
+                    Assert.True(line.Visibility == Visibility.Visible && line.ActualHeight > 0, "the waiting line isn't shown while the AI waits");
+                    Assert.Equal("The AI is waiting for your reply (until 14:30)", line.Text);
+                    Assert.True(HasText(page, ChatViewModel.Note), "the note isn't shown with the waiting line");
+                }
+                else
+                {
+                    Assert.True(line.Visibility != Visibility.Visible || line.ActualHeight == 0, "the waiting line shows while the AI isn't waiting");
+                }
+            }
+            finally
+            {
+                window.Close();
+            }
+        }
+    });
+
+    /// <summary>The element with this name below root, visible or not.</summary>
+    private static T Named<T>(DependencyObject root, string name)
+        where T : FrameworkElement
+    {
+        var pending = new Stack<DependencyObject>([root]);
+        while (pending.Count > 0)
+        {
+            var current = pending.Pop();
+            if (current is T element && element.Name == name)
+            {
+                return element;
+            }
+
+            for (var i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(current); i++)
+            {
+                pending.Push(System.Windows.Media.VisualTreeHelper.GetChild(current, i));
+            }
+        }
+
+        throw new Xunit.Sdk.XunitException($"No element named {name}");
+    }
+
     private static IEnumerable<ChatEntry> Many(string prefix, int count) =>
         Enumerable.Range(0, count).Select(index => new ChatEntry(
             $"{prefix}{index}", At.AddMinutes(index), index % 3 == 2 ? ChatFrom.Owner : ChatFrom.Ai, ChatKind.Message,
@@ -397,10 +458,13 @@ public sealed class ChatWindowTests
 
         public List<(string DeviceId, string QuestionId, string Text)> Answered { get; } = [];
 
+        public IReadOnlyList<ChatWait> Waits { get; init; } = [];
+
         public HostSnapshot Current => new(true, false, Sessions, null, [], [], 0, false, [])
         {
             ChatDevices = [.. Sessions.Select(device => device.DeviceId)],
             PairedDevices = Sessions,
+            ChatWaits = Waits,
         };
 
         public event Action<HostSnapshot>? Changed

@@ -129,8 +129,9 @@
                 MouseLeftButtonDown="OnOrbPressed" MouseMove="OnOrbMoved"
                 MouseLeftButtonUp="OnOrbReleased" LostMouseCapture="OnOrbCaptureLost">
             <Canvas IsHitTestVisible="False">
-                <TextBlock x:Name="Shield" Width="18" Height="18" FontSize="15" TextAlignment="Center"
-                           Style="{StaticResource OrbGlyph}" Foreground="{DynamicResource Primary}" Text="&#xEA18;" />
+                <Image x:Name="OrbLogo" Width="20" Height="20" IsHitTestVisible="False"
+                       Source="pack://application:,,,/Rmb.Ui.Theme;component/Logo/head.png"
+                       RenderOptions.BitmapScalingMode="HighQuality" />
                 <Ellipse x:Name="OrbDot" Width="8" Height="8" Style="{StaticResource ConnectionDot}" />
                 <Border x:Name="OrbBadge" Width="22" Height="14" Style="{StaticResource UnreadBadge}" Visibility="Collapsed">
                     <Viewbox StretchDirection="DownOnly" Margin="2,0">

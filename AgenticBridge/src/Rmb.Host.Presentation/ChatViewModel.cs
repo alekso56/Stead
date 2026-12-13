@@ -48,6 +48,7 @@ public sealed class ChatViewModel : INotifyPropertyChanged, IDisposable
     private string? _selectedDeviceId;
     private string _draft = string.Empty;
     private string? _problem;
+    private string? _waitingText;
     private long _refreshVersion;
     private bool _isVisible;
     private bool _disposed;
@@ -86,6 +87,7 @@ public sealed class ChatViewModel : INotifyPropertyChanged, IDisposable
                 var draft = _selectedDeviceId is null && selected is not null
                     ? Draft : selected is null ? string.Empty : _drafts.GetValueOrDefault(selected, string.Empty);
                 _selectedDeviceId = selected;
+                RefreshWaitingText();
                 Draft = draft;
                 SetProblem(null);
                 RefreshItems();
@@ -129,6 +131,9 @@ public sealed class ChatViewModel : INotifyPropertyChanged, IDisposable
     };
 
     public string? Problem => _problem;
+
+    /// <summary>"The AI is waiting for your reply (until HH:mm)" for the selected device, or null (M3l-C1 §3).</summary>
+    public string? WaitingText => _waitingText;
 
     public int UnreadTotal => Devices.Sum(device => device.Unread);
 
@@ -258,6 +263,20 @@ public sealed class ChatViewModel : INotifyPropertyChanged, IDisposable
         else if (previous.ChatNameTaken != snapshot.ChatNameTaken)
         {
             Notify(nameof(ComposerHint));
+        }
+
+        RefreshWaitingText();
+    }
+
+    private void RefreshWaitingText()
+    {
+        var wait = _snapshot.ChatWaits.FirstOrDefault(wait => wait.DeviceId == _selectedDeviceId);
+        var text = wait is null ? null
+            : $"The AI is waiting for your reply (until {wait.Until.ToString("HH:mm", CultureInfo.InvariantCulture)})";
+        if (_waitingText != text)
+        {
+            _waitingText = text;
+            Notify(nameof(WaitingText));
         }
     }
 

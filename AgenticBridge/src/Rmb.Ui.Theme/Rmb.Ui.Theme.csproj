@@ -3,4 +3,9 @@
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
   </PropertyGroup>
+  <!-- The logo (M3l-C1 §5): built by build/make-logo.ps1 from build/logo/source.png. -->
+  <ItemGroup>
+    <Resource Include="Logo\head.png" />
+    <EmbeddedResource Include="Logo\head.png" LogicalName="Rmb.Ui.Theme.Logo.head.png" />
+  </ItemGroup>
 </Project>

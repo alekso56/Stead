@@ -32,6 +32,7 @@ public static class BridgeService
         {
             OfferChatInstructions = settings.ChatWithOwners,
         };
+        bridge.ToolsListed = targets.ToolsListed;
 
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         await targets.ReloadAsync(bridge, lifetime.Token);

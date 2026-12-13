@@ -152,6 +152,19 @@
                        Visibility="{Binding IsEmpty, Converter={StaticResource ShowWhenTrue}}" />
         </Grid>
         <StackPanel Grid.Row="2" Margin="0,8,0,0">
+            <TextBlock x:Name="WaitingLine" Text="{Binding WaitingText}" TextWrapping="Wrap"
+                       Foreground="{DynamicResource OnSurfaceVariant}" Margin="0,0,0,4"
+                       AutomationProperties.LiveSetting="Polite">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding WaitingText}" Value="{x:Null}">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
             <TextBlock x:Name="HistoryStatus" TextWrapping="Wrap" Foreground="{DynamicResource Error}"
                        AutomationProperties.LiveSetting="Polite" Visibility="Collapsed" Margin="0,0,0,4" />
             <DockPanel>

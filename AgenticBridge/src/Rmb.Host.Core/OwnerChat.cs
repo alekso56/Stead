@@ -15,18 +15,34 @@ public enum ChatAskOutcome
 
 public sealed record ChatAskResult(ChatAskOutcome Outcome, string? Answer);
 
+/// <summary>How a wait for the owner ended. Contract M3l-C1 §1.</summary>
+public enum ChatWaitOutcome
+{
+    Messages,
+    NoMessages,
+    Ended,
+}
+
+/// <summary>The result of a wait for the owner: the owner messages it delivered, now seen. Contract M3l-C1 §1.</summary>
+public sealed record ChatWaitResult(ChatWaitOutcome Outcome, IReadOnlyList<ChatEntry> Messages);
+
 /// <summary>One session's conversation between the AI and the PC's owner. Contract M3j-C1 §2.</summary>
 public sealed class OwnerChat(string deviceId, string deviceName, string pcName, TimeProvider clock, TimeSpan askWait)
 {
     internal const string EmptyMessage = "The message is empty.";
     internal const string BadChoices = "Give at most 4 choices of at most 40 characters each.";
+    internal const int MaxWaitMinutes = 1440;
+    internal const string BadWaitMinutes = "wait_minutes must be a whole number from 1 to 1440.";
+    private const string ConnectionEnded = "The connection has ended.";
     private static readonly TimeSpan RateWindow = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan ProgressInterval = TimeSpan.FromSeconds(30);
     private readonly Lock _gate = new();
     private readonly List<ChatEntry> _entries = [];
     private readonly List<DateTimeOffset> _recentAiEntries = [];
     private readonly Queue<ChatEntry> _changes = new();
     private readonly TaskCompletionSource _endPublished = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private TaskCompletionSource<ChatAskResult>? _answerWait;
+    private OwnerWait? _ownerWait;
     private long _askStarted;
     private CancellationToken _askCancellation;
     private int _openQuestion = -1;
@@ -45,6 +61,126 @@ public sealed class OwnerChat(string deviceId, string deviceName, string pcName,
             lock (_gate)
             {
                 return _entries.ToArray();
+            }
+        }
+    }
+
+    /// <summary>When the open wait for the owner ends, in local time; null when the AI isn't waiting. Contract M3l-C1 §1.</summary>
+    public DateTimeOffset? WaitingUntil
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _ownerWait?.Until;
+            }
+        }
+    }
+
+    /// <summary>Raised after <see cref="WaitingUntil"/> changes, outside the lock. Contract M3l-C1 §1.</summary>
+    public event Action? WaitChanged;
+
+    /// <summary>Waits for owner messages; see contract M3l-C1 §1.</summary>
+    public async Task<ChatWaitResult> WaitAsync(TimeSpan wait, IProgress<TimeSpan>? progress, CancellationToken cancellationToken)
+    {
+        OwnerWait? opened = null;
+        ITimer? deadline = null;
+        ITimer? progressTimer = null;
+        CancellationTokenRegistration cancellation = default;
+        var tookWaiting = false;
+        try
+        {
+            lock (_gate)
+            {
+                if (_ended)
+                {
+                    throw new ChatRefusedException(ConnectionEnded);
+                }
+
+                if (wait.Ticks < TimeSpan.TicksPerMinute || wait.Ticks > MaxWaitMinutes * TimeSpan.TicksPerMinute
+                    || wait.Ticks % TimeSpan.TicksPerMinute != 0)
+                {
+                    throw new ChatRefusedException(BadWaitMinutes);
+                }
+
+                if (_ownerWait is not null)
+                {
+                    throw new ChatRefusedException("You are already waiting for the owner on this PC.");
+                }
+
+                cancellationToken.ThrowIfCancellationRequested();
+                if (TakeWaitingUnderLock() is { Count: > 0 } waiting)
+                {
+                    tookWaiting = true;
+                    return new ChatWaitResult(ChatWaitOutcome.Messages, waiting);
+                }
+
+                var pending = new OwnerWait(clock.GetLocalNow() + wait, cancellationToken);
+                var started = clock.GetTimestamp();
+                deadline = clock.CreateTimer(_ => ExpireWait(pending), null, wait, Timeout.InfiniteTimeSpan);
+                if (progress is not null)
+                {
+                    var elapsed = TimeSpan.Zero;
+                    progressTimer = clock.CreateTimer(_ =>
+                    {
+                        TimeSpan report;
+                        lock (_gate)
+                        {
+                            elapsed += ProgressInterval;
+                            if (elapsed >= wait || clock.GetElapsedTime(started) >= wait || pending.Result is not null
+                                || cancellationToken.IsCancellationRequested)
+                            {
+                                return;
+                            }
+
+                            report = elapsed;
+                        }
+
+                        progress.Report(report);
+                    }, null, ProgressInterval, ProgressInterval);
+                }
+
+                cancellation = cancellationToken.Register(() =>
+                {
+                    lock (_gate)
+                    {
+                        pending.Signal.TrySetResult();
+                    }
+                });
+                _ownerWait = pending;
+                opened = pending;
+            }
+
+            WaitChanged?.Invoke();
+            return await ReceiveOwnerMessagesAsync(opened).ConfigureAwait(false);
+        }
+        finally
+        {
+            deadline?.Dispose();
+            if (progressTimer is not null)
+            {
+                await progressTimer.DisposeAsync().ConfigureAwait(false);
+            }
+
+            cancellation.Dispose();
+            try
+            {
+                if (tookWaiting || opened is not null)
+                {
+                    PublishChanges();
+                }
+            }
+            finally
+            {
+                if (opened is not null)
+                {
+                    lock (_gate)
+                    {
+                        _ownerWait = null;
+                    }
+
+                    WaitChanged?.Invoke();
+                }
             }
         }
     }
@@ -161,6 +297,7 @@ public sealed class OwnerChat(string deviceId, string deviceName, string pcName,
             CheckText(text);
             entry = NewEntry(clock.GetLocalNow(), ChatFrom.Owner, ChatKind.Message, text, ChatState.Waiting);
             AddEntry(entry);
+            _ownerWait?.Signal.TrySetResult();
         }
 
         PublishChanges();
@@ -184,7 +321,14 @@ public sealed class OwnerChat(string deviceId, string deviceName, string pcName,
             entry = NewEntry(clock.GetLocalNow(), ChatFrom.Owner, ChatKind.Answer, text,
                 wait is null ? ChatState.Waiting : ChatState.Seen) with { QuestionId = questionId };
             AddEntry(entry);
-            wait?.TrySetResult(new ChatAskResult(ChatAskOutcome.Answered, text));
+            if (wait is null)
+            {
+                _ownerWait?.Signal.TrySetResult();
+            }
+            else
+            {
+                wait.TrySetResult(new ChatAskResult(ChatAskOutcome.Answered, text));
+            }
         }
 
         PublishChanges();
@@ -193,16 +337,10 @@ public sealed class OwnerChat(string deviceId, string deviceName, string pcName,
 
     public IReadOnlyList<ChatEntry> TakeWaiting()
     {
-        List<ChatEntry> waiting = [];
+        IReadOnlyList<ChatEntry> waiting;
         lock (_gate)
         {
-            for (var i = 0; i < _entries.Count; i++)
-            {
-                if (_entries[i].State == ChatState.Waiting)
-                {
-                    waiting.Add(ChangeState(i, ChatState.Seen));
-                }
-            }
+            waiting = TakeWaitingUnderLock();
         }
 
         PublishChanges();
@@ -224,7 +362,7 @@ public sealed class OwnerChat(string deviceId, string deviceName, string pcName,
     internal string LabelAnswer(string answer) =>
         $"[Answer from the owner of {pcName}, the person at that PC, not your user] {answer}";
 
-    private string LabelWaiting(ChatEntry entry)
+    internal string LabelWaiting(ChatEntry entry)
     {
         if (entry.Kind == ChatKind.Message)
         {
@@ -266,9 +404,79 @@ public sealed class OwnerChat(string deviceId, string deviceName, string pcName,
             }
 
             ActiveWait()?.TrySetResult(new ChatAskResult(ChatAskOutcome.Ended, null));
+            if (_ownerWait is { Result: null } pending)
+            {
+                if (!pending.CancellationToken.IsCancellationRequested)
+                {
+                    pending.Result = new ChatWaitResult(ChatWaitOutcome.Ended, []);
+                }
+
+                pending.Signal.TrySetResult();
+            }
         }
 
         PublishChanges();
+    }
+
+    private async Task<ChatWaitResult> ReceiveOwnerMessagesAsync(OwnerWait pending)
+    {
+        while (true)
+        {
+            Task signal;
+            lock (_gate)
+            {
+                if (pending.Result is { } result)
+                {
+                    return result;
+                }
+
+                pending.CancellationToken.ThrowIfCancellationRequested();
+                var messages = TakeWaitingUnderLock();
+                if (messages.Count != 0)
+                {
+                    pending.Result = new ChatWaitResult(ChatWaitOutcome.Messages, messages);
+                    return pending.Result;
+                }
+
+                // Another tool result may have delivered the entries before this wait woke up.
+                if (pending.Signal.Task.IsCompleted)
+                {
+                    pending.Signal = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                }
+
+                signal = pending.Signal.Task;
+            }
+
+            await signal.ConfigureAwait(false);
+        }
+    }
+
+    private void ExpireWait(OwnerWait pending)
+    {
+        lock (_gate)
+        {
+            if (pending.Result is null && !pending.CancellationToken.IsCancellationRequested)
+            {
+                var messages = TakeWaitingUnderLock();
+                pending.Result = new ChatWaitResult(messages.Count == 0 ? ChatWaitOutcome.NoMessages : ChatWaitOutcome.Messages, messages);
+            }
+
+            pending.Signal.TrySetResult();
+        }
+    }
+
+    private IReadOnlyList<ChatEntry> TakeWaitingUnderLock()
+    {
+        List<ChatEntry>? waiting = null;
+        for (var i = 0; i < _entries.Count; i++)
+        {
+            if (_entries[i].State == ChatState.Waiting)
+            {
+                (waiting ??= []).Add(ChangeState(i, ChatState.Seen));
+            }
+        }
+
+        return waiting ?? (IReadOnlyList<ChatEntry>)[];
     }
 
     private TaskCompletionSource<ChatAskResult>? ActiveWait()
@@ -297,7 +505,7 @@ public sealed class OwnerChat(string deviceId, string deviceName, string pcName,
     {
         if (_ended)
         {
-            throw new ChatRefusedException("The connection has ended.");
+            throw new ChatRefusedException(ConnectionEnded);
         }
 
         if (string.IsNullOrWhiteSpace(text))
@@ -385,5 +593,13 @@ public sealed class OwnerChat(string deviceId, string deviceName, string pcName,
 
             throw;
         }
+    }
+
+    private sealed class OwnerWait(DateTimeOffset until, CancellationToken cancellationToken)
+    {
+        public DateTimeOffset Until { get; } = until;
+        public CancellationToken CancellationToken { get; } = cancellationToken;
+        public TaskCompletionSource Signal { get; set; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public ChatWaitResult? Result { get; set; }
     }
 }

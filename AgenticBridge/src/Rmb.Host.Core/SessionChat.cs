@@ -23,6 +23,7 @@ internal sealed class SessionChat
 
             engine.NotifyChatChanged(device, entry);
         };
+        Chat.WaitChanged += engine.RefreshChatWaits;
     }
 
     public OwnerChat Chat { get; }

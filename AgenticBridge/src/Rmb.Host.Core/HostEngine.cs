@@ -226,8 +226,32 @@ public sealed partial class HostEngine(HostSettings settings, IHostPrompts promp
         }
 
         var ids = _chats.Keys.Where(IsPaired).ToArray();
-        return snapshot.ChatDevices.SequenceEqual(ids) ? snapshot : snapshot with { ChatDevices = Array.AsReadOnly(ids) };
+        if (!snapshot.ChatDevices.SequenceEqual(ids))
+        {
+            snapshot = snapshot with { ChatDevices = Array.AsReadOnly(ids) };
+        }
+
+        return WithChatWaits(snapshot);
     });
+
+    internal void RefreshChatWaits() => UpdateSnapshot(WithChatWaits);
+
+    private HostSnapshot WithChatWaits(HostSnapshot snapshot)
+    {
+        List<ChatWait> waits = [];
+        foreach (var device in snapshot.Sessions)
+        {
+            if (snapshot.ChatDevices.Contains(device.DeviceId, StringComparer.Ordinal)
+                && _chats.GetValueOrDefault(device.DeviceId)?.WaitingUntil is { } until)
+            {
+                waits.Add(new ChatWait(device.DeviceId, until));
+            }
+        }
+
+        return snapshot.ChatWaits.Count == waits.Count && snapshot.ChatWaits.Zip(waits).All(pair =>
+            pair.First.DeviceId == pair.Second.DeviceId && pair.First.Until.EqualsExact(pair.Second.Until))
+            ? snapshot : snapshot with { ChatWaits = waits.AsReadOnly() };
+    }
 
     internal void RecordChat(ConnectedDevice device, ChatEntry entry)
     {
@@ -288,11 +312,11 @@ public sealed partial class HostEngine(HostSettings settings, IHostPrompts promp
             _activity.DeleteExpired();
             _pairing = new HostPairing(settings, _identity.PublicKey, prompts, clock,
                 open => UpdateSnapshot(snapshot => snapshot with { PairingRequestOpen = open }),
-                paired => UpdateSnapshot(snapshot => snapshot with
+                paired => UpdateSnapshot(snapshot => WithChatWaits(snapshot with
                 {
                     PairedDevices = paired,
                     ChatDevices = Array.AsReadOnly(_chats.Keys.Where(id => paired.Any(device => device.DeviceId == id)).ToArray()),
-                }), Write, Report);
+                })), Write, Report);
             _configuredServers = new ConfiguredServerSupervisor(Write);
             var approvalPrompt = new HostApprovalPrompt(prompts,
                 delta => UpdateSnapshot(snapshot => snapshot with { PendingApprovals = snapshot.PendingApprovals + delta }),
@@ -490,7 +514,8 @@ public sealed partial class HostEngine(HostSettings settings, IHostPrompts promp
         }
 
         var devices = _sessions.Values.Select(session => session.Device).ToArray();
-        return snapshot.Sessions.SequenceEqual(devices) ? snapshot : snapshot with { Sessions = Array.AsReadOnly(devices) };
+        return snapshot.Sessions.SequenceEqual(devices)
+            ? snapshot : WithChatWaits(snapshot with { Sessions = Array.AsReadOnly(devices) });
     }
 
     private void AvailabilityChanged(ConfiguredServer server, string? reason) => UpdateSnapshot(snapshot =>

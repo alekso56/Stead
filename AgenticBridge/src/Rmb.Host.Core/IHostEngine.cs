@@ -5,6 +5,9 @@ namespace Rmb.Host.Core;
 
 public sealed record ConnectedDevice(string DeviceId, string Name);
 
+/// <summary>The AI of a connected device waits for the owner until this local time (M3l-C1 §2).</summary>
+public sealed record ChatWait(string DeviceId, DateTimeOffset Until);
+
 public sealed record SharedItem(string Name, string Kind, string Description, string? NotAvailableReason)
 {
     /// <summary>"" for built-in, "settings", "owner" or "ai" (M3f-C1 §3.4).</summary>
@@ -36,6 +39,9 @@ public sealed record HostSnapshot(
 
     /// <summary>A shared server is named "chat", so chat is off (M3j-C1 §6.1).</summary>
     public bool ChatNameTaken { get; init; }
+
+    /// <summary>Connected devices whose AI waits for the owner now, in session order (M3l-C1 §2).</summary>
+    public IReadOnlyList<ChatWait> ChatWaits { get; init; } = [];
 }
 
 /// <summary>The result of the owner sending a chat message or answer (M3j-C1 §6.1).</summary>

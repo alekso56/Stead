@@ -266,6 +266,48 @@ public sealed class ChatViewModelTests
         Assert.Contains(nameof(ChatViewModel.ComposerHint), changed);
     }
 
+    [Fact]
+    public void T_WAIT_30_the_page_says_while_the_selected_device_waits_for_a_reply()
+    {
+        // FS §3.8 "Waiting for the owner" (DEV-018); contract M3l-C1 §3.
+        var engine = new ChatEngine(Snapshot([Anna, Bob], chatDevices: ["dev-anna", "dev-bob"]));
+        using var chat = new ChatViewModel(engine);
+        var changed = new List<string?>();
+        chat.PropertyChanged += (_, args) => changed.Add(args.PropertyName);
+        Assert.Equal("dev-anna", chat.SelectedDeviceId);
+        Assert.Null(chat.WaitingText);
+
+        // Bob's AI waits: nothing shows while Anna is selected.
+        var bobUntil = new DateTimeOffset(2026, 12, 8, 21, 5, 0, TimeSpan.FromHours(1));
+        engine.Publish(Snapshot([Anna, Bob], chatDevices: ["dev-anna", "dev-bob"]) with { ChatWaits = [new ChatWait("dev-bob", bobUntil)] });
+        Assert.Null(chat.WaitingText);
+        Assert.DoesNotContain(nameof(ChatViewModel.WaitingText), changed);
+
+        // Anna's AI waits too, until 14:30 local time.
+        var annaUntil = new DateTimeOffset(2026, 12, 8, 14, 30, 0, TimeSpan.FromHours(1));
+        engine.Publish(Snapshot([Anna, Bob], chatDevices: ["dev-anna", "dev-bob"]) with
+        {
+            ChatWaits = [new ChatWait("dev-anna", annaUntil), new ChatWait("dev-bob", bobUntil)],
+        });
+        Assert.Equal("The AI is waiting for your reply (until 14:30)", chat.WaitingText);
+        Assert.Contains(nameof(ChatViewModel.WaitingText), changed);
+
+        changed.Clear();
+        chat.SelectedDeviceId = "dev-bob";
+        Assert.Equal("The AI is waiting for your reply (until 21:05)", chat.WaitingText);
+        Assert.Contains(nameof(ChatViewModel.WaitingText), changed);
+
+        // Bob's wait ends.
+        changed.Clear();
+        engine.Publish(Snapshot([Anna, Bob], chatDevices: ["dev-anna", "dev-bob"]) with { ChatWaits = [new ChatWait("dev-anna", annaUntil)] });
+        Assert.Null(chat.WaitingText);
+        Assert.Contains(nameof(ChatViewModel.WaitingText), changed);
+
+        // Bob disconnects: Anna is selected again and her wait shows.
+        engine.Publish(Snapshot([Anna], chatDevices: ["dev-anna"]) with { ChatWaits = [new ChatWait("dev-anna", annaUntil)] });
+        Assert.Equal("The AI is waiting for your reply (until 14:30)", chat.WaitingText);
+    }
+
     private static ActivityEntry Entry(DateTimeOffset time, string server, string tool, string arguments = "{}") =>
         new(time, Anna.DeviceId, Anna.Name, server, tool, arguments, "allowed", "policy", "ok", 5);
 

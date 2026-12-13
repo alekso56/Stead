@@ -25,6 +25,7 @@ try
     var settings = DeviceStorage.Read<HostSettings>(settingsFile);
     var prompts = new ConsoleHostPrompts();
     var chatOutput = new Lock();
+    IReadOnlyList<ChatWait> chatWaits = [];
     await using var engine = new HostEngine(settings, prompts, TimeProvider.System);
     engine.Output += Console.WriteLine;
     engine.Error += Console.Error.WriteLine;
@@ -33,6 +34,35 @@ try
         lock (chatOutput)
         {
             Console.WriteLine($"CHAT {entry.Id} {device.DeviceId} {ChatWireNames.Format(entry.From)} {ChatWireNames.Format(entry.Kind)} {ChatWireNames.Format(entry.State)} {JsonSerializer.Serialize(entry.Text)}");
+        }
+    };
+    engine.Changed += snapshot =>
+    {
+        lock (chatOutput)
+        {
+            if (ReferenceEquals(chatWaits, snapshot.ChatWaits))
+            {
+                return;
+            }
+
+            foreach (var wait in snapshot.ChatWaits)
+            {
+                var prior = chatWaits.FirstOrDefault(candidate => candidate.DeviceId == wait.DeviceId);
+                if (prior is null || !prior.Until.EqualsExact(wait.Until))
+                {
+                    Console.WriteLine($"CHAT WAIT {wait.DeviceId} until {wait.Until:o}");
+                }
+            }
+
+            foreach (var wait in chatWaits)
+            {
+                if (!snapshot.ChatWaits.Any(candidate => candidate.DeviceId == wait.DeviceId))
+                {
+                    Console.WriteLine($"CHAT WAIT {wait.DeviceId} none");
+                }
+            }
+
+            chatWaits = snapshot.ChatWaits;
         }
     };
     await engine.StartAsync(stopping.Token);

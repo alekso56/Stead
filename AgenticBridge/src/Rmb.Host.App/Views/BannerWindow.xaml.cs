@@ -162,17 +162,17 @@ public sealed partial class BannerWindow : Window
         // The detail coordinates are measured from the full orb's top left.
         if (edge == OrbEdge.Top)
         {
-            PlaceOrbDetail(Shield, 20, 36);
-            PlaceOrbDetail(OrbDot, 35, 34);
+            PlaceOrbDetail(OrbLogo, 20, 39);
+            PlaceOrbDetail(OrbDot, 36, 33);
             PlaceOrbDetail(OrbBadge, 43, 47);
         }
         else
         {
             var detailX = edge == OrbEdge.Right ? 14 : OrbLayout.OrbSize - 14;
             var badgeX = edge == OrbEdge.Right ? 10 : OrbLayout.OrbSize - 10;
-            PlaceOrbDetail(Shield, detailX, 27);
-            PlaceOrbDetail(OrbDot, detailX, 41);
-            PlaceOrbDetail(OrbBadge, badgeX, 9);
+            PlaceOrbDetail(OrbLogo, detailX, 26);
+            PlaceOrbDetail(OrbDot, detailX, 42);
+            PlaceOrbDetail(OrbBadge, badgeX, 8);
         }
     }
 

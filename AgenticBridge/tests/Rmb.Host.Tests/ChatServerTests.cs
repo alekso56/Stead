@@ -39,7 +39,7 @@ public sealed class ChatServerTests : IAsyncLifetime
     public async ValueTask DisposeAsync() => await _mcp.DisposeAsync();
 
     [Fact]
-    public async Task T_CHAT_20_the_server_is_called_chat_and_lists_three_tools_with_their_descriptions()
+    public async Task T_CHAT_20_the_server_is_called_chat_and_lists_four_tools_with_their_descriptions()
     {
         Assert.Equal("chat", ChatServer.Name);
         var info = _mcp.Client.ServerInfo;
@@ -49,7 +49,8 @@ public sealed class ChatServerTests : IAsyncLifetime
 
         var tools = (await _mcp.Client.ListToolsAsync(cancellationToken: Ct)).Select(tool => tool.ProtocolTool).ToArray();
 
-        Assert.Equal(["tell_owner", "ask_owner", "read_messages"], tools.Select(tool => tool.Name));
+        // M3l-C1 §1.2: wait (the AI sees <pc>_chat_wait) is the fourth (T-WAIT-20 checks it).
+        Assert.Equal(["tell_owner", "ask_owner", "read_messages", "wait"], tools.Select(tool => tool.Name));
         Assert.Equal(
             "Show a short message to the owner of this PC, the person sitting at it (not your user), on RemoteHelp's Chat page. Use it to say what you are about to do or what you found. Returns at once. Plain text, at most 2,000 characters.",
             tools[0].Description);

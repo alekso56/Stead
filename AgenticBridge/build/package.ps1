@@ -132,7 +132,7 @@ try {
 
         Invoke-DotNet -Arguments @(
             'vpk', 'pack', '--packId', $product.Id, '--packTitle', $product.Title,
-            '--mainExe', $product.Exe, '--packVersion', $Version, '--runtime', 'win-x64', '--packDir', $publishDirectory,
+            '--mainExe', $product.Exe, '--icon', (Join-Path $repository 'src/Rmb.Ui.Theme/Logo/logo.ico'), '--packVersion', $Version, '--runtime', 'win-x64', '--packDir', $publishDirectory,
             '--outputDir', (Join-Path $outputDirectory $product.Folder), '--delta', 'None'
         )
     }

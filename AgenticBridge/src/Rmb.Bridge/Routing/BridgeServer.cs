@@ -135,6 +135,9 @@ public sealed class BridgeServer : IAsyncDisposable
         set => _offerChatInstructions = value;
     }
 
+    /// <summary>Called each time an AI app asks for the tool list, before the list is gathered (contract M3m-C1 §2, DEV-020).</summary>
+    public Action? ToolsListed { get; set; }
+
     public McpServerOptions CreateServerOptions() => new()
     {
         ServerInfo = new Implementation { Name = "remote-mcp-bridge", Version = "1.0.0" },
@@ -205,8 +208,11 @@ public sealed class BridgeServer : IAsyncDisposable
         }
     }
 
-    private async ValueTask<ListToolsResult> ListToolsAsync(RequestContext<ListToolsRequestParams> _, CancellationToken cancellationToken) =>
-        new() { Tools = await DiscoverToolsAsync(null, cancellationToken).ConfigureAwait(false) };
+    private async ValueTask<ListToolsResult> ListToolsAsync(RequestContext<ListToolsRequestParams> _, CancellationToken cancellationToken)
+    {
+        ToolsListed?.Invoke();
+        return new() { Tools = await DiscoverToolsAsync(null, cancellationToken).ConfigureAwait(false) };
+    }
 
     private async ValueTask<CallToolResult> CallToolAsync(
         RequestContext<CallToolRequestParams> request, CancellationToken cancellationToken)

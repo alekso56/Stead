@@ -337,7 +337,7 @@ public sealed class OrbWindowTests
 
     [Theory]
     [MemberData(nameof(EdgesAndThemes))]
-    public void T_ORB_36_the_badge_keeps_clear_of_the_shield_and_disconnect_shows_a_leave_glyph(OrbEdge edge, bool dark) => OnSta(() =>
+    public void T_ORB_36_the_badge_keeps_clear_of_the_logo_and_disconnect_shows_a_leave_glyph(OrbEdge edge, bool dark) => OnSta(() =>
     {
         var engine = new Engine(Anna);
         var chat = new ChatViewModel(engine) { IsVisible = false };
@@ -356,16 +356,21 @@ public sealed class OrbWindowTests
             banner.Close();
             var content = Layout(window, dark);
             var badge = Named<FrameworkElement>(window, "OrbBadge");
-            var shield = Named<FrameworkElement>(window, "Shield");
+            // M3l-C1 §7: the logo's head replaces the shield glyph.
+            Assert.Null(window.FindName("Shield"));
+            var logo = Named<Image>(window, "OrbLogo");
+            Assert.Equal((20d, 20d), (logo.Width, logo.Height));
+            Assert.Equal(54, Assert.IsAssignableFrom<System.Windows.Media.Imaging.BitmapSource>(logo.Source).PixelWidth);
+            var shield = (FrameworkElement)logo;
             var dot = Named<FrameworkElement>(window, "OrbDot");
-            foreach (var (element, name) in new[] { (badge, "OrbBadge"), (shield, "Shield"), (dot, "OrbDot") })
+            foreach (var (element, name) in new[] { (badge, "OrbBadge"), (shield, "OrbLogo"), (dot, "OrbDot") })
             {
                 Assert.True(Shown(element, content), $"{name} is hidden");
                 AssertInside(element, content, name);
             }
 
             var badgeRect = Bounds(badge, content);
-            Assert.False(badgeRect.IntersectsWith(Bounds(shield, content)), $"OrbBadge at {badgeRect} covers the shield at {Bounds(shield, content)}");
+            Assert.False(badgeRect.IntersectsWith(Bounds(shield, content)), $"OrbBadge at {badgeRect} covers the logo at {Bounds(shield, content)}");
             Assert.False(badgeRect.IntersectsWith(Bounds(dot, content)), $"OrbBadge at {badgeRect} covers the dot at {Bounds(dot, content)}");
 
             // An "X" reads as close or hide, and the orb can't be hidden (S3): Disconnect shows a leave glyph.
