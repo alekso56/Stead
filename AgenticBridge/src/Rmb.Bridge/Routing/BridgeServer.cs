@@ -17,6 +17,7 @@ public sealed class BridgeServer : IAsyncDisposable
     private readonly HashSet<string> _targets = new(StringComparer.Ordinal);
     private readonly Func<CancellationToken, Task>? _waitForCatalogs;
     private readonly Func<string, Func<bool>, CancellationToken, Task<TargetAvailability>>? _waitForTarget;
+    private volatile bool _offerChatInstructions;
     private bool _disposed;
 
     public BridgeServer(ToolNameRegistry naming) : this(naming, null) { }
@@ -127,9 +128,20 @@ public sealed class BridgeServer : IAsyncDisposable
         return options;
     }
 
+    /// <summary>Whether new MCP sessions get the chat instructions (contract M3j-C1 §7.3).</summary>
+    public bool OfferChatInstructions
+    {
+        get => _offerChatInstructions;
+        set => _offerChatInstructions = value;
+    }
+
+    /// <summary>Called each time an AI app asks for the tool list, before the list is gathered (contract M3m-C1 §2, DEV-020).</summary>
+    public Action? ToolsListed { get; set; }
+
     public McpServerOptions CreateServerOptions() => new()
     {
         ServerInfo = new Implementation { Name = "remote-mcp-bridge", Version = "1.0.0" },
+        ServerInstructions = OfferChatInstructions ? BridgeInstructions.Chat : null,
         Capabilities = new ServerCapabilities
         {
             Tools = new ToolsCapability { ListChanged = true },
@@ -196,8 +208,11 @@ public sealed class BridgeServer : IAsyncDisposable
         }
     }
 
-    private async ValueTask<ListToolsResult> ListToolsAsync(RequestContext<ListToolsRequestParams> _, CancellationToken cancellationToken) =>
-        new() { Tools = await DiscoverToolsAsync(null, cancellationToken).ConfigureAwait(false) };
+    private async ValueTask<ListToolsResult> ListToolsAsync(RequestContext<ListToolsRequestParams> _, CancellationToken cancellationToken)
+    {
+        ToolsListed?.Invoke();
+        return new() { Tools = await DiscoverToolsAsync(null, cancellationToken).ConfigureAwait(false) };
+    }
 
     private async ValueTask<CallToolResult> CallToolAsync(
         RequestContext<CallToolRequestParams> request, CancellationToken cancellationToken)

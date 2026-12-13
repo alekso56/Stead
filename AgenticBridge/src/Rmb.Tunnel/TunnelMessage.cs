@@ -23,6 +23,9 @@ public abstract record TunnelMessage
     public sealed record Mcp(int StreamId, JsonElement Message) : TunnelMessage;
     public sealed record Close(int StreamId) : TunnelMessage;
 
+    /// <summary>A new or changed chat entry, RemoteHelp to Bridge (contract M3j-C1 §1.2).</summary>
+    public sealed record Chat(ChatEntry Entry) : TunnelMessage;
+
     public static TunnelMessage Parse(ReadOnlyMemory<byte> payload)
     {
         using var document = JsonDocument.Parse(payload);
@@ -37,6 +40,7 @@ public abstract record TunnelMessage
             "open" => new Open(ReadStreamId(root), ReadName(root, "server")),
             "mcp" => new Mcp(ReadStreamId(root), ReadRpcObject(root)),
             "close" => new Close(ReadStreamId(root)),
+            "chat" => new Chat(ChatWireEntry.Parse(root.GetProperty("entry"))),
             _ => throw new JsonException("Unrecognized tunnel message type."),
         };
     }

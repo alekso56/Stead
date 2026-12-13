@@ -28,11 +28,13 @@
         <Border Background="{DynamicResource SurfaceContainerLow}" BorderBrush="{DynamicResource OutlineVariant}" BorderThickness="0,0,1,0">
             <StackPanel Margin="12,20">
                 <StackPanel Orientation="Horizontal" Margin="12,4,12,16">
-                    <Path Data="M12,3 L19,6 V11 C19,16 16,19 12,21 C8,19 5,16 5,11 V6 Z M9,12 L11,14 15,10"
-                          Width="22" Height="22" Stretch="Uniform" Stroke="{DynamicResource Primary}" StrokeThickness="1.8" />
+                    <Image x:Name="AppLogo" Width="24" Height="24" VerticalAlignment="Center" IsHitTestVisible="False"
+                           Source="pack://application:,,,/Rmb.Ui.Theme;component/Logo/head.png"
+                           RenderOptions.BitmapScalingMode="HighQuality" />
                     <TextBlock Text="Remote help" FontSize="15" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center" />
                 </StackPanel>
                 <RadioButton x:Name="HomeNav" GroupName="HostPages" Content="Home" Style="{DynamicResource NavigationItem}" Checked="SelectPage" />
+                <RadioButton x:Name="ChatNav" GroupName="HostPages" Content="Chat" Style="{DynamicResource NavigationItem}" Checked="SelectPage" Visibility="Collapsed" />
                 <RadioButton x:Name="ActivityNav" GroupName="HostPages" Content="Activity" Style="{DynamicResource NavigationItem}" Checked="SelectPage" />
                 <RadioButton x:Name="DevicesNav" GroupName="HostPages" Content="Connected devices" Style="{DynamicResource NavigationItem}" Checked="SelectPage" />
                 <RadioButton x:Name="SettingsNav" GroupName="HostPages" Content="Settings" Style="{DynamicResource NavigationItem}" Checked="SelectPage" />
@@ -99,6 +101,12 @@
                                 <Button Content="Let someone connect" Command="{Binding LetSomeoneConnect}" Style="{DynamicResource FilledButton}" />
                             </StackPanel>
                         </Grid>
+                    </Border>
+                    <Border Style="{DynamicResource Card}" Background="{DynamicResource WarningContainer}"
+                            Padding="16,12" Margin="0,0,0,16"
+                            Visibility="{Binding ChatNameTaken, Converter={StaticResource BooleanToVisibility}}">
+                        <TextBlock Text="{x:Static p:ChatViewModel.NameTakenText}" Foreground="{DynamicResource Warning}"
+                                   TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
                     </Border>
                     <Border Style="{DynamicResource Card}" Padding="0,8">
                         <StackPanel>
@@ -203,6 +211,8 @@
                 </StackPanel>
             </ScrollViewer>
 
+            <views:ChatPageView x:Name="ChatPage" Grid.Row="1" Visibility="Collapsed" />
+
             <Grid x:Name="ActivityPage" Grid.Row="1" Visibility="Collapsed">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -233,7 +243,7 @@
                     </DockPanel>
                 </DockPanel>
                 <Grid Grid.Row="2">
-                    <ItemsControl ItemsSource="{Binding Rows}"
+                    <ItemsControl x:Name="ActivityRows" ItemsSource="{Binding Rows}"
                                   VirtualizingPanel.IsVirtualizing="True"
                                   VirtualizingPanel.VirtualizationMode="Recycling"
                                   VirtualizingPanel.ScrollUnit="Pixel">

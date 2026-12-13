@@ -4,6 +4,7 @@
     <OutputType>WinExe</OutputType>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationIcon>..\Rmb.Ui.Theme\Logo\logo.ico</ApplicationIcon>
     <AssemblyName>Rmb.Bridge.Tray</AssemblyName>
     <RootNamespace>Rmb.Bridge.Tray</RootNamespace>
   </PropertyGroup>

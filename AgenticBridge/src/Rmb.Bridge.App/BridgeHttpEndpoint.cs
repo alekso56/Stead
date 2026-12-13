@@ -36,6 +36,11 @@ internal static class BridgeHttpEndpoint
         {
             // List changes, sampling, and elicitation need an MCP session.
             options.SessionMode = HttpServerSessionMode.Stateful;
+            options.ConfigureSessionOptions = (_, sessionOptions, _) =>
+            {
+                sessionOptions.ServerInstructions = bridge.OfferChatInstructions ? BridgeInstructions.Chat : null;
+                return Task.CompletedTask;
+            };
         });
 
         var app = builder.Build();

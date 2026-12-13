@@ -28,10 +28,12 @@ internal sealed class HostApprovalPrompt(IHostPrompts prompts, Action<int> pendi
 
     public async ValueTask<CallToolResult> RunCallAsync(
         McpRequestHandler<CallToolRequestParams, CallToolResult> handler,
-        RequestContext<CallToolRequestParams> request, SessionApprovals? approvals, CancellationToken cancellationToken)
+        RequestContext<CallToolRequestParams> request, SessionApprovals? approvals, OwnerChat? chat,
+        CancellationToken cancellationToken)
     {
         _call.Value = (cancellationToken, approvals);
-        return await handler(request, cancellationToken).ConfigureAwait(false);
+        var result = await handler(request, cancellationToken).ConfigureAwait(false);
+        return chat?.AttachWaiting(result) ?? result;
     }
 
     public async Task<ApprovalDecision> AskAsync(ApprovalRequest request, CancellationToken cancellationToken)

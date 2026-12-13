@@ -6,12 +6,15 @@ using Rmb.Host.App.Views;
 using Rmb.Host.Core;
 using Rmb.Host.Presentation;
 using Rmb.RelayClient;
+using Rmb.Tunnel;
 
 namespace Rmb.Host.App;
 
 internal sealed class HostSession : IAsyncDisposable
 {
     private readonly HostSettings _settings;
+    private readonly UiStateFile _uiState;
+    private readonly RollingLog _log;
     private readonly Dispatcher _dispatcher;
     private readonly Action<Window> _applyTheme;
     private readonly Func<bool, Task> _setTerminal;
@@ -23,6 +26,8 @@ internal sealed class HostSession : IAsyncDisposable
     private readonly Dictionary<string, long> _pendingRemovals = new(StringComparer.Ordinal);
     private HomeViewModel? _home;
     private ActivityViewModel? _activity;
+    private ChatViewModel? _chat;
+    private bool _refreshingChat;
     private long _activityRefreshVersion;
     private MainWindow? _main;
     private BannerWindow? _banner;
@@ -34,11 +39,13 @@ internal sealed class HostSession : IAsyncDisposable
     private bool _stopping;
     private bool _ready;
 
-    internal HostSession(HostSettings settings, Dispatcher dispatcher, Action<Window> applyTheme, RollingLog log,
+    internal HostSession(HostSettings settings, UiStateFile uiState, Dispatcher dispatcher, Action<Window> applyTheme, RollingLog log,
         Func<bool, Task> setTerminal, Func<bool, Task> setAiCanAddServers,
         Action<MainWindow> configureMainWindow, Action cancelUpdateCheck)
     {
         _settings = settings;
+        _uiState = uiState;
+        _log = log;
         _dispatcher = dispatcher;
         _applyTheme = applyTheme;
         _setTerminal = setTerminal;
@@ -54,6 +61,7 @@ internal sealed class HostSession : IAsyncDisposable
     internal event Action? Changed;
     internal event Action? EditSettingsRequested;
     internal event Action? MainWindowHidden;
+    internal event Action<ConnectedDevice, string>? ChatQuestion;
 
     internal HostSnapshot Snapshot => _engine.Current;
     internal bool IsReady => _ready && !_stopping;
@@ -73,8 +81,16 @@ internal sealed class HostSession : IAsyncDisposable
         _home.EditServerRequested += EditServer;
         _home.PauseOrResume.CanExecuteChanged += (_, _) => Changed?.Invoke();
         _activity = new ActivityViewModel(_engine);
+        _chat = new ChatViewModel(_engine);
+        _engine.ChatChanged += OnChatChanged;
         _bannerViewModel = new BannerViewModel(_engine);
-        _bannerViewModel.PropertyChanged += (_, _) => UpdateBanner();
+        _bannerViewModel.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(BannerViewModel.IsVisible))
+            {
+                UpdateBanner();
+            }
+        };
         _engine.Changed += OnEngineChanged;
         _ready = true;
         UpdateBanner();
@@ -90,7 +106,7 @@ internal sealed class HostSession : IAsyncDisposable
 
         if (_main is null)
         {
-            var window = new MainWindow(_home!, _activity!);
+            var window = new MainWindow(_home!, _activity!, _chat!);
             _configureMainWindow(window);
             window.ShowSettings(_settings);
             window.ShowSharingState(Snapshot.RelayOnline, Snapshot.SharingPaused);
@@ -122,6 +138,18 @@ internal sealed class HostSession : IAsyncDisposable
         RefreshOpenPage();
     }
 
+    internal void OpenChat(string? deviceId = null)
+    {
+        Open();
+        _main?.ShowChat(deviceId);
+    }
+
+    private void OpenHome()
+    {
+        Open();
+        _main?.ShowHome();
+    }
+
     internal void PauseOrResume() => _home?.PauseOrResume.Execute(null);
 
     internal void SetUpdateCheckInProgress(bool checking) => _main?.SetUpdateCheckInProgress(checking);
@@ -151,16 +179,42 @@ internal sealed class HostSession : IAsyncDisposable
         {
             RefreshDevices();
         }
+        if (_chat?.IsVisible == true && !_refreshingChat)
+        {
+            _ = RefreshChatAsync(_chat);
+        }
     }
 
-    internal void PositionBanner() => _banner?.PositionAtTop();
+    internal void PositionBanner()
+    {
+        if (_banner is null)
+        {
+            return;
+        }
+
+        OrbPlace? saved;
+        try
+        {
+            saved = _uiState.Orb;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            _log.Write($"Orb position could not be read: {exception.Message}");
+            saved = _banner.Place;
+        }
+
+        _banner.RestorePlace(saved);
+    }
 
     internal void StopAfterDispatcher() => _engine.DisposeAsync().AsTask().GetAwaiter().GetResult();
 
     public async ValueTask DisposeAsync()
     {
         _stopping = true;
+        _bannerViewModel?.Close();
         _engine.Changed -= OnEngineChanged;
+        _engine.ChatChanged -= OnChatChanged;
+        _chat?.Dispose();
         if (_home is not null)
         {
             _home.SetTerminalRequested -= _setTerminal;
@@ -184,6 +238,20 @@ internal sealed class HostSession : IAsyncDisposable
     private void OnEngineChanged(HostSnapshot snapshot)
     {
         _ = _dispatcher.InvokeAsync(UpdateFromEngine, DispatcherPriority.DataBind);
+    }
+
+    private void OnChatChanged(ConnectedDevice device, ChatEntry entry)
+    {
+        if (entry is { From: ChatFrom.Ai, Kind: ChatKind.Question, State: ChatState.Open })
+        {
+            _ = _dispatcher.InvokeAsync(() =>
+            {
+                if (!_stopping && Snapshot.ChatDevices.Contains(device.DeviceId, StringComparer.Ordinal))
+                {
+                    ChatQuestion?.Invoke(device, entry.Text.Length > 100 ? entry.Text[..100] : entry.Text);
+                }
+            }, DispatcherPriority.DataBind);
+        }
     }
 
     private void UpdateFromEngine()
@@ -254,15 +322,53 @@ internal sealed class HostSession : IAsyncDisposable
         }
         if (_banner is null)
         {
-            var banner = new BannerWindow(_bannerViewModel);
+            var banner = new BannerWindow(_bannerViewModel, _chat, () => OpenChat(), OpenHome);
             banner.Closing += (_, args) =>
             {
                 args.Cancel = !_stopping && _bannerViewModel.IsVisible;
             };
             banner.Closed += (_, _) => _banner = null;
+            banner.PlaceChanged += SaveBannerPlace;
             _banner = banner;
             _applyTheme(banner);
+            PositionBanner();
             banner.Show();
+        }
+    }
+
+    private void SaveBannerPlace(OrbPlace place)
+    {
+        try
+        {
+            _uiState.SaveOrb(place);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            _log.Write($"Orb position could not be saved: {exception.Message}");
+        }
+    }
+
+    private async Task RefreshChatAsync(ChatViewModel chat)
+    {
+        _refreshingChat = true;
+        try
+        {
+            await chat.RefreshAsync();
+            if (!_stopping)
+            {
+                _main?.ShowChatStatus(string.Empty);
+            }
+        }
+        catch (Exception exception) when (Program.IsActionError(exception))
+        {
+            if (!_stopping)
+            {
+                _main?.ShowChatStatus("Chat history could not be refreshed.");
+            }
+        }
+        finally
+        {
+            _refreshingChat = false;
         }
     }
 

@@ -1,6 +1,7 @@
 ﻿using System.Security.Authentication;
 using System.Security.Cryptography.X509Certificates;
 using System.Diagnostics;
+using System.Text.Json;
 using ModelContextProtocol;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
@@ -11,7 +12,7 @@ using Rmb.Tunnel;
 namespace Rmb.Bridge.App;
 
 internal sealed class BridgeTargets(string deviceName, X509Certificate2 certificate, PairedTargetStore store,
-    Action<string, int>? approvalsChanged)
+    Action<string, int>? approvalsChanged, Action<string>? writeChatLine)
 {
     private static readonly TimeSpan InitialRetryDelay = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan MaximumRetryDelay = TimeSpan.FromSeconds(60);
@@ -31,12 +32,66 @@ internal sealed class BridgeTargets(string deviceName, X509Certificate2 certific
     private RelaySession? _relay;
     private int _nextStreamId;
 
-    internal (PairedTarget Target, bool Online, int PendingApprovals)[] Snapshot()
+    internal BridgeChatLog ChatLog { get; } = new();
+
+    internal void ToolsListed()
+    {
+        lock (_gate)
+        {
+            foreach (var target in _targets.Values)
+            {
+                if (target.Connection is { Tunnel: { } tunnel } online && IsCurrentSession(target, online, tunnel))
+                {
+                    online.Reopener?.ToolsListed();
+                }
+            }
+        }
+    }
+
+    internal (PairedTarget Target, bool Online, int PendingApprovals, bool? UsesChat)[] Snapshot()
     {
         lock (_gate)
         {
             return _targets.Select(entry => (entry.Value.Pair, _online.Contains(entry.Key),
-                entry.Value.Connection?.PendingApprovals ?? 0)).ToArray();
+                entry.Value.Connection?.PendingApprovals ?? 0, entry.Value.Connection?.UsesChat)).ToArray();
+        }
+    }
+
+    internal (PairedTarget Target, IReadOnlyList<ChatEntry> Entries)? ReadChat(string alias)
+    {
+        lock (_gate)
+        {
+            var target = _targets.Values.FirstOrDefault(candidate => candidate.Pair.Alias == alias);
+            return target is null ? null : (target.Pair, ChatLog.For(alias));
+        }
+    }
+
+    internal (PairedTarget Target, IReadOnlyList<ChatEntry> Entries)? ReadChatForPeer(string deviceId)
+    {
+        lock (_gate)
+        {
+            return _targets.TryGetValue(deviceId, out var target) ? (target.Pair, ChatLog.For(target.Pair.Alias)) : null;
+        }
+    }
+
+    internal void SetChat(BridgeServer bridge, bool on)
+    {
+        lock (_gate)
+        {
+            bridge.OfferChatInstructions = on;
+            if (_relay is not { } relay)
+            {
+                return;
+            }
+
+            foreach (var (peerId, target) in _targets)
+            {
+                if (_online.Contains(peerId))
+                {
+                    Stop(target);
+                    Start(bridge, relay, target);
+                }
+            }
         }
     }
 
@@ -48,12 +103,22 @@ internal sealed class BridgeTargets(string deviceName, X509Certificate2 certific
             var current = store.Read().ToDictionary(target => target.Peer.DeviceId, StringComparer.Ordinal);
             lock (_gate)
             {
+                var aliases = new List<(string OldAlias, string? NewAlias)>();
                 foreach (var (peerId, target) in _targets.ToArray())
                 {
-                    if (current.GetValueOrDefault(peerId) != target.Pair)
+                    var replacement = current.GetValueOrDefault(peerId);
+                    if (replacement != target.Pair)
                     {
                         Stop(target);
                         _targets.Remove(peerId);
+                        // Only carry chat history forward for the same pinned peer.
+                        var newAlias = replacement is not null && replacement.Peer.PublicKey == target.Pair.Peer.PublicKey
+                            ? replacement.Alias
+                            : null;
+                        if (target.Pair.Alias != newAlias)
+                        {
+                            aliases.Add((target.Pair.Alias, newAlias));
+                        }
                     }
                 }
 
@@ -69,6 +134,11 @@ internal sealed class BridgeTargets(string deviceName, X509Certificate2 certific
                             Start(bridge, relay, target);
                         }
                     }
+                }
+
+                if (aliases.Count > 0)
+                {
+                    ChatLog.UpdateAliases(aliases);
                 }
 
                 SignalCatalogChange();
@@ -199,8 +269,10 @@ internal sealed class BridgeTargets(string deviceName, X509Certificate2 certific
                     break;
                 case RelayEvent.DataRefused(var peerId, "peer_offline") when _targets.TryGetValue(peerId, out var refused)
                     && refused.Connection is { } connection:
+                    var disconnected = connection.Tunnel;
+                    connection.Tunnel = null;
                     connection.Transport?.Dispose();
-                    connection.Tunnel?.Disconnect();
+                    disconnected?.Disconnect();
                     break;
                 case RelayEvent.Data(var peerId, var payload) when _targets.TryGetValue(peerId, out var peer)
                     && peer.Connection is { Transport: { } attempt, AttemptRefused: false } pausedOnline
@@ -247,6 +319,7 @@ internal sealed class BridgeTargets(string deviceName, X509Certificate2 certific
                 if (_targets.Remove(peerId, out var target))
                 {
                     Stop(target);
+                    ChatLog.Remove(target.Pair.Alias);
                 }
             }
 
@@ -304,7 +377,7 @@ internal sealed class BridgeTargets(string deviceName, X509Certificate2 certific
         var delay = InitialRetryDelay;
         try
         {
-            await previous;
+            await previous.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
             while (true)
             {
                 token.ThrowIfCancellationRequested();
@@ -417,7 +490,7 @@ internal sealed class BridgeTargets(string deviceName, X509Certificate2 certific
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
-            // The peer went offline, was removed, or the relay was disconnected.
+            // The peer went offline, was removed, or its session needs to be restarted.
         }
         finally
         {
@@ -438,18 +511,31 @@ internal sealed class BridgeTargets(string deviceName, X509Certificate2 certific
         TunnelPeer tunnel, CancellationToken cancellationToken)
     {
         var catalog = Task.CompletedTask;
+        var retries = new List<Task>();
+        ServerReopener? reopener = null;
         try
         {
-            await tunnel.SendHelloAsync(deviceName, [TunnelFeatures.Approvals], cancellationToken);
+            var chatSettingOn = bridge.OfferChatInstructions;
+            await tunnel.SendHelloAsync(deviceName, chatSettingOn ? [TunnelFeatures.Approvals, TunnelFeatures.Chat] : [TunnelFeatures.Approvals],
+                cancellationToken);
             var first = await tunnel.ReceiveAsync(cancellationToken);
             if (first is null)
             {
                 return;
             }
 
-            if (first is not TunnelMessage.Hello)
+            if (first is not TunnelMessage.Hello hello)
             {
                 throw new IOException("The secure session did not start with a hello message.");
+            }
+
+            var usesChat = ChatNegotiation.BridgeUsesChat(chatSettingOn, hello.Features);
+            lock (_gate)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                online.UsesChat = usesChat;
+                var state = usesChat ? "on" : chatSettingOn ? "unavailable" : "off";
+                writeChatLine?.Invoke($"TARGET {target.Pair.Alias} CHAT {state}");
             }
 
             var next = await tunnel.ReceiveAsync(cancellationToken);
@@ -463,11 +549,35 @@ internal sealed class BridgeTargets(string deviceName, X509Certificate2 certific
                 throw new IOException("The Host did not send a server catalog after its hello.");
             }
 
+            lock (_gate)
+            {
+                if (!IsCurrentSession(target, online, tunnel))
+                {
+                    return;
+                }
+
+                reopener = new ServerReopener(TimeProvider.System, ReopenServerAsync);
+                online.Reopener = reopener;
+            }
+
             catalog = ConnectCatalogAsync(bridge, target, online, tunnel, servers, cancellationToken);
             while (await tunnel.ReceiveAsync(cancellationToken) is { } message)
             {
                 switch (message)
                 {
+                    case TunnelMessage.Chat(var entry) when usesChat:
+                        lock (_gate)
+                        {
+                            // A stopped worker may still have read a frame from the preceding session.
+                            if (target.Connection == online && !online.AttemptRefused)
+                            {
+                                var alias = target.Pair.Alias;
+                                ChatLog.Upsert(alias, entry);
+                                writeChatLine?.Invoke(FormatChatEntryLine(alias, entry));
+                            }
+                        }
+
+                        break;
                     case TunnelMessage.Approvals(var pending):
                         lock (_gate)
                         {
@@ -496,14 +606,61 @@ internal sealed class BridgeTargets(string deviceName, X509Certificate2 certific
         {
             lock (_gate)
             {
+                online.Reopener = null;
                 online.Tunnel = null;
                 online.CatalogReady = false;
+                online.UsesChat = null;
                 SetPendingApprovals(target, online, 0);
                 tunnel.Disconnect();
                 SignalCatalogChange();
             }
-            await catalog;
+
+            try
+            {
+                if (reopener is not null)
+                {
+                    await reopener.DisposeAsync();
+                }
+            }
+            finally
+            {
+                // Once the reopener has stopped, no more serving tasks can be added.
+                await Task.WhenAll(catalog, Task.WhenAll(retries));
+            }
         }
+
+        Task<bool> ReopenServerAsync(string server, CancellationToken stop)
+        {
+            lock (_gate)
+            {
+                if (!IsCurrentSession(target, online, tunnel))
+                {
+                    return Task.FromResult(false);
+                }
+            }
+
+            var reopened = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var serving = ConnectServerAsync(bridge, target, online, tunnel, server, stop, reopened: reopened);
+            lock (_gate)
+            {
+                retries.RemoveAll(task => task.IsCompletedSuccessfully);
+                retries.Add(serving);
+            }
+
+            return reopened.Task;
+        }
+    }
+
+    private static bool IsCurrentSession(Target target, OnlineConnection online, TunnelPeer tunnel) =>
+        target.Connection == online && online.Tunnel == tunnel && !online.AttemptRefused && !online.Stop.IsCancellationRequested;
+
+    private static string FormatChatEntryLine(string alias, ChatEntry entry)
+    {
+        var wireNames = JsonNamingPolicy.SnakeCaseLower;
+        var from = wireNames.ConvertName(entry.From.ToString());
+        var kind = wireNames.ConvertName(entry.Kind.ToString());
+        var state = wireNames.ConvertName(entry.State.ToString());
+        return $"TARGET {alias} CHATENTRY {entry.Id} {from} {kind} {state}";
     }
 
     private void SetPendingApprovals(Target target, OnlineConnection online, int pending)
@@ -526,7 +683,7 @@ internal sealed class BridgeTargets(string deviceName, X509Certificate2 certific
         }
 
         await Task.WhenAll(servers.Select(server =>
-            ConnectServerAsync(bridge, target.Pair.Alias, tunnel, server, ServerInitialized, cancellationToken)));
+            ConnectServerAsync(bridge, target, online, tunnel, server, cancellationToken, initialized: ServerInitialized)));
         return;
 
         void ServerInitialized()
@@ -539,8 +696,10 @@ internal sealed class BridgeTargets(string deviceName, X509Certificate2 certific
     }
 
     private async Task ConnectServerAsync(
-        BridgeServer bridge, string alias, TunnelPeer tunnel, string server, Action initialized, CancellationToken cancellationToken)
+        BridgeServer bridge, Target target, OnlineConnection online, TunnelPeer tunnel, string server,
+        CancellationToken cancellationToken, Action? initialized = null, TaskCompletionSource<bool>? reopened = null)
     {
+        var alias = target.Pair.Alias;
         TunnelStream? stream = null;
         McpClient? client = null;
         var registered = false;
@@ -560,16 +719,23 @@ internal sealed class BridgeTargets(string deviceName, X509Certificate2 certific
                 lock (_gate)
                 {
                     SignalCatalogChange();
+                    if (reopened is not null && IsCurrentSession(target, online, tunnel))
+                    {
+                        writeChatLine?.Invoke($"TARGET {alias} SERVER {server} up");
+                    }
                 }
+
+                reopened?.TrySetResult(true);
             }
             finally
             {
-                initialized();
+                initialized?.Invoke();
             }
 
             await client.Completion.WaitAsync(stream.Disconnected);
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested || stream?.Disconnected.IsCancellationRequested == true)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested
+            || stream?.Disconnected.IsCancellationRequested == true && (registered || reopened is null))
         {
             // The peer or application closed the stream.
         }
@@ -579,29 +745,49 @@ internal sealed class BridgeTargets(string deviceName, X509Certificate2 certific
         }
         finally
         {
-            if (stream is not null)
+            try
             {
-                try
+                if (stream is not null)
                 {
-                    await tunnel.CloseAsync(stream, cancellationToken);
+                    try
+                    {
+                        await tunnel.CloseAsync(stream, cancellationToken);
+                    }
+                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                    {
+                        // The peer or application closed the stream.
+                    }
+                    catch (IOException exception)
+                    {
+                        Console.Error.WriteLine($"Could not close '{server}' on target '{alias}': {exception.Message}");
+                    }
                 }
-                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-                {
-                    // The peer or application closed the stream.
-                }
-                catch (IOException exception)
-                {
-                    Console.Error.WriteLine($"Could not close '{server}' on target '{alias}': {exception.Message}");
-                }
-            }
 
-            if (registered)
-            {
-                await bridge.RemoveRemoteServerAsync(alias, server, client!);
+                if (registered)
+                {
+                    await bridge.RemoveRemoteServerAsync(alias, server, client!);
+                }
+                else if (client is not null)
+                {
+                    await client.DisposeAsync();
+                }
+
+                lock (_gate)
+                {
+                    if ((registered || reopened is null) && IsCurrentSession(target, online, tunnel))
+                    {
+                        online.Reopener?.Dropped(server);
+                        if (registered)
+                        {
+                            writeChatLine?.Invoke($"TARGET {alias} SERVER {server} down");
+                        }
+                    }
+                }
             }
-            else if (client is not null)
+            finally
             {
-                await client.DisposeAsync();
+                // A failed try can finish only after its stream has been closed.
+                reopened?.TrySetResult(false);
             }
         }
     }
@@ -668,7 +854,9 @@ internal sealed class BridgeTargets(string deviceName, X509Certificate2 certific
         public TaskCompletionSource RetryRequested { get; set; } = NewSignal();
         public RelayTlsStream? Transport { get; set; }
         public TunnelPeer? Tunnel { get; set; }
+        public ServerReopener? Reopener { get; set; }
         public bool CatalogReady { get; set; }
+        public bool? UsesChat { get; set; }
         public int PendingApprovals { get; set; }
         public bool AttemptRefused { get; set; }
         public long? LastPausedNotice { get; set; }

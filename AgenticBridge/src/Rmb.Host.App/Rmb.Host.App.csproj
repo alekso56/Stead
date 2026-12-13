@@ -4,6 +4,7 @@
     <OutputType>WinExe</OutputType>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationIcon>..\Rmb.Ui.Theme\Logo\logo.ico</ApplicationIcon>
     <AssemblyName>RemoteHelp</AssemblyName>
     <RootNamespace>Rmb.Host.App</RootNamespace>
   </PropertyGroup>

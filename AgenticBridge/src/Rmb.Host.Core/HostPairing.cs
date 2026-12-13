@@ -5,7 +5,7 @@ using Rmb.Tunnel.Security;
 namespace Rmb.Host;
 
 internal sealed class HostPairing(HostSettings settings, string publicKey, IHostPrompts prompts, TimeProvider clock,
-    Action<bool> requestChanged, Action<string> write, Action<string> report)
+    Action<bool> requestChanged, Action<IReadOnlyList<ConnectedDevice>> pairedChanged, Action<string> write, Action<string> report)
 {
     private static readonly TimeSpan RelayOfferLifetime = TimeSpan.FromMinutes(3);
 
@@ -20,6 +20,9 @@ internal sealed class HostPairing(HostSettings settings, string publicKey, IHost
 
     // Pair changes and tunnel routing are both delivered on the relay reader.
     public RelayPeer? FindPeer(string peerId) => _paired.GetValueOrDefault(peerId);
+
+    public IReadOnlyList<ConnectedDevice> PairedDevices => Array.AsReadOnly(_paired.Values
+        .Select(peer => new ConnectedDevice(peer.DeviceId, peer.DeviceName)).ToArray());
 
     public async ValueTask OnRelayEventAsync(RelaySession session, RelayEvent relayEvent, CancellationToken cancellationToken)
     {
@@ -43,6 +46,7 @@ internal sealed class HostPairing(HostSettings settings, string publicKey, IHost
                     ClearRequest();
                     DeviceStorage.Write(_peerFile, _paired.Values.Where(existing => existing.DeviceId != peer.DeviceId).Append(peer).ToArray());
                     _paired[peer.DeviceId] = peer;
+                    pairedChanged(PairedDevices);
                     write($"PAIRED {peer.DeviceId} {peer.DeviceName}");
                     break;
                 case RelayEvent.PairCompleted(var peer) when _request?.Peer.DeviceId == peer.DeviceId:
@@ -68,6 +72,7 @@ internal sealed class HostPairing(HostSettings settings, string publicKey, IHost
                     {
                         DeviceStorage.Write(_peerFile, _paired.Values.Where(peer => peer.DeviceId != peerId).ToArray());
                         _paired.Remove(peerId);
+                        pairedChanged(PairedDevices);
                     }
 
                     if (_removals.Remove(peerId))
