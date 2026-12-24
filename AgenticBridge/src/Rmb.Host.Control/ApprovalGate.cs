@@ -53,12 +53,15 @@ internal interface IHostedApprovalPrompt : IOwnerPrompt
     ApprovalRuleStore RuleStore { get; }
     /// <summary>"Run commands without asking" is on (M3g-C1 §1).</summary>
     bool RunWithoutAsking { get; }
+    /// <summary>"Keep it on until I turn it off" covers this device and server (M3n-C1 §2.1).</summary>
+    bool RunsUnattended(string deviceId, string server);
     void FinishApproval(ApprovalRequest request, IReadOnlyList<ApprovalRule>? addedRules);
 }
 
 /// <summary>Applies policy and owner approvals in front of a shared server (M2b-C1 §1.2).</summary>
 public sealed class ApprovalGate(IOwnerPrompt prompt, ActivityLog log, TimeProvider clock, TimeSpan approvalTimeout,
-    IGrantScopes? scopes = null, ApprovalRuleStore? rules = null, Func<bool>? runWithoutAsking = null)
+    IGrantScopes? scopes = null, ApprovalRuleStore? rules = null, Func<bool>? runWithoutAsking = null,
+    Func<string, string, bool>? unattended = null)
 {
     private readonly Func<bool>? _runWithoutAsking = runWithoutAsking;
     private const int MaxPromptArguments = 2_000;
@@ -67,7 +70,8 @@ public sealed class ApprovalGate(IOwnerPrompt prompt, ActivityLog log, TimeProvi
 
     // Each relay attempt has its own session grants and uses the engine's shared rule store.
     internal ApprovalGate(IHostedApprovalPrompt prompt, ActivityLog log, TimeProvider clock, TimeSpan approvalTimeout)
-        : this(prompt, log, clock, approvalTimeout, prompt.GrantScopes, prompt.RuleStore, () => prompt.RunWithoutAsking)
+        : this(prompt, log, clock, approvalTimeout, prompt.GrantScopes, prompt.RuleStore, () => prompt.RunWithoutAsking,
+            prompt.RunsUnattended)
     {
     }
 
@@ -156,13 +160,14 @@ public sealed class ApprovalGate(IOwnerPrompt prompt, ActivityLog log, TimeProvi
     {
         var time = clock.GetUtcNow();
         var started = clock.GetTimestamp();
-        var logArguments = ActivityLog.ToolArguments(serverName, parameters.Arguments);
+        var shownArguments = ActivityLog.ShownArguments(serverName, parameters.Name, parameters.Arguments);
+        var logArguments = ActivityLog.ToolArguments(serverName, shownArguments);
         var verdict = new Verdict(false, "policy");
         var result = "error";
 
         try
         {
-            verdict = await DecideAsync(isReadOnly, policy, caller, serverName, parameters, cancellationToken)
+            verdict = await DecideAsync(isReadOnly, policy, caller, serverName, parameters, shownArguments, cancellationToken)
                 .ConfigureAwait(false);
             if (!verdict.Allowed)
             {
@@ -245,7 +250,7 @@ public sealed class ApprovalGate(IOwnerPrompt prompt, ActivityLog log, TimeProvi
 
     private async ValueTask<Verdict> DecideAsync(
         Func<CancellationToken, ValueTask<bool>> isReadOnly, ServerPolicy policy, Caller caller, string server, CallToolRequestParams parameters,
-        CancellationToken cancellationToken)
+        IDictionary<string, JsonElement>? shownArguments, CancellationToken cancellationToken)
     {
         var serverChange = ApprovalRuleStore.IsServerChange(server, parameters.Name);
         if (policy == ServerPolicy.DenyAll)
@@ -254,6 +259,11 @@ public sealed class ApprovalGate(IOwnerPrompt prompt, ActivityLog log, TimeProvi
         }
 
         if (_runWithoutAsking?.Invoke() == true && (server == "terminal" || serverChange))
+        {
+            return new Verdict(true, "mode");
+        }
+
+        if (unattended?.Invoke(caller.DeviceId, server) == true)
         {
             return new Verdict(true, "mode");
         }
@@ -299,7 +309,7 @@ public sealed class ApprovalGate(IOwnerPrompt prompt, ActivityLog log, TimeProvi
             return new Verdict(true, "policy");
         }
 
-        var arguments = parameters.Arguments is null ? "{}" : JsonSerializer.Serialize(parameters.Arguments);
+        var arguments = shownArguments is null ? "{}" : JsonSerializer.Serialize(shownArguments);
         var preview = server == "servers" ? arguments : arguments[..Math.Min(arguments.Length, MaxPromptArguments)];
         var request = new ApprovalRequest(caller, server, parameters.Name, preview)
         {

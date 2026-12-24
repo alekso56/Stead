@@ -33,10 +33,10 @@
                     <TextBlock Text="{Binding ScopeText}" Style="{DynamicResource SupportingText}" Margin="0,16,0,0" />
                     <StackPanel Visibility="{Binding CanGrant, Converter={StaticResource BooleanToVisibility}}" Margin="0,8,0,0">
                         <Button Content="{Binding AllowUntilDisconnectText}" Command="{Binding AllowUntilDisconnect}"
-                                Style="{DynamicResource TonalButton}" ContentTemplate="{StaticResource GrantButtonLabel}"
+                                Style="{DynamicResource AllowForNowButton}" ContentTemplate="{StaticResource GrantButtonLabel}"
                                 AutomationProperties.Name="{Binding AllowUntilDisconnectText}" Padding="16,8" TabIndex="3" />
                         <Button Content="{Binding AllowAlwaysText}" Command="{Binding AllowAlways}"
-                                Style="{DynamicResource TonalButton}" ContentTemplate="{StaticResource GrantButtonLabel}"
+                                Style="{DynamicResource AllowAlwaysButton}" ContentTemplate="{StaticResource GrantButtonLabel}"
                                 AutomationProperties.Name="{Binding AllowAlwaysText}" Padding="16,8" Margin="0,8,0,0" TabIndex="4" />
                     </StackPanel>
                 </StackPanel>
@@ -44,7 +44,7 @@
             <StackPanel Grid.Row="2">
                 <TextBlock Text="{Binding DeniesInText}" Style="{DynamicResource SupportingText}" FontSize="13" Margin="0,16,0,8" />
                 <DockPanel LastChildFill="False">
-                    <Button x:Name="DenyButton" DockPanel.Dock="Left" Content="Deny" Style="{DynamicResource OutlinedButton}"
+                    <Button x:Name="DenyButton" DockPanel.Dock="Left" Content="Deny" Style="{DynamicResource DenyButton}"
                             Command="{Binding Deny}" IsDefault="True" TabIndex="1" />
                     <Button DockPanel.Dock="Right" Content="Allow once" Style="{DynamicResource FilledButton}" Command="{Binding AllowOnce}" TabIndex="2" />
                 </DockPanel>

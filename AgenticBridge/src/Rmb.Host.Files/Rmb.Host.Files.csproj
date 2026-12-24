@@ -5,4 +5,7 @@
   <ItemGroup>
     <PackageReference Include="ModelContextProtocol" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Rmb.Images\Rmb.Images.csproj" />
+  </ItemGroup>
 </Project>

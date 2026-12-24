@@ -516,8 +516,18 @@ internal sealed class BridgeTargets(string deviceName, X509Certificate2 certific
         try
         {
             var chatSettingOn = bridge.OfferChatInstructions;
-            await tunnel.SendHelloAsync(deviceName, chatSettingOn ? [TunnelFeatures.Approvals, TunnelFeatures.Chat] : [TunnelFeatures.Approvals],
-                cancellationToken);
+            List<string> features = [TunnelFeatures.Approvals, TunnelFeatures.LargeMessages];
+            if (chatSettingOn)
+            {
+                features.Add(TunnelFeatures.Chat);
+            }
+
+            if (bridge.Images is not null)
+            {
+                features.Add(TunnelFeatures.Images);
+            }
+
+            await tunnel.SendHelloAsync(deviceName, [.. features], cancellationToken);
             var first = await tunnel.ReceiveAsync(cancellationToken);
             if (first is null)
             {

@@ -20,7 +20,11 @@ public static class TrayStates
         _ => TrayState.Ready,
     };
 
-    public static string Tooltip(HostSnapshot snapshot) => From(snapshot) switch
+    // First, so that shortening a long tooltip never hides it (M3n-C1 §3.3).
+    public static string Tooltip(HostSnapshot snapshot) =>
+        snapshot.Unattended is null ? StateText(snapshot) : $"Runs without asking · {StateText(snapshot)}";
+
+    private static string StateText(HostSnapshot snapshot) => From(snapshot) switch
     {
         TrayState.WaitingForYou => "Waiting for you",
         TrayState.Connected => ConnectedText(snapshot.Sessions),

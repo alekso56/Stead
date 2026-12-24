@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.IO;
 using System.Windows;
 using Microsoft.Win32;
+using Rmb.Host.Control;
 using Rmb.Host.Discovery;
 using Rmb.Host.Presentation;
 using Rmb.Ui.Theme;
@@ -11,6 +12,7 @@ namespace Rmb.Host.App.Views;
 
 internal sealed partial class SharingSettingsWindow : Window
 {
+    private const string FilesServer = "files";
     private readonly HostSettings? _existing;
     private readonly string _directory;
     private readonly string _deviceName;
@@ -18,6 +20,7 @@ internal sealed partial class SharingSettingsWindow : Window
     private readonly ObservableCollection<string> _folders;
     private bool _loading = true;
     private bool _settingNoAsk;
+    private IReadOnlyList<KeepChoice> _keepChoices = [];
 
     internal SharingSettingsWindow(string directory, Uri? defaultRelay, HostSettings? existing,
         ApprovalRulesViewModel? rules = null, Func<bool>? appIsExiting = null, bool showStartAtSignIn = false)
@@ -46,6 +49,7 @@ internal sealed partial class SharingSettingsWindow : Window
         else
         {
             NoAsk.Visibility = Visibility.Collapsed;
+            KeepOnSection.Visibility = Visibility.Collapsed;
             StartAtSignInCard.Visibility = showStartAtSignIn ? Visibility.Visible : Visibility.Collapsed;
             FirstRunCancelDialog.ConfirmBeforeClosing(this, appIsExiting);
         }
@@ -79,6 +83,32 @@ internal sealed partial class SharingSettingsWindow : Window
             {
                 _settingNoAsk = false;
             }
+        }
+    }
+
+    /// <summary>The servers "Keep it on until I turn it off" also covers; null when it isn't ticked (M3n-C1 §3.1).</summary>
+    internal IReadOnlyList<string>? KeepServers => RunWithoutAsking && KeepOn.IsChecked == true
+        ? [.. KeepFiles.IsChecked == true && Writable.IsChecked == true ? new[] { FilesServer } : [],
+            .. _keepChoices.Where(choice => choice.IsChosen).Select(choice => choice.Name)]
+        : null;
+
+    /// <summary>Lists the shared servers, and shows what is kept on now.</summary>
+    internal void SetKeepChoices(IReadOnlyList<string> servers, UnattendedMode? current)
+    {
+        // A chosen server that isn't shared right now stays listed, so saving doesn't lose it.
+        var chosen = current?.Servers ?? [];
+        _keepChoices = servers.Concat(chosen).Where(name => name != FilesServer).Distinct(StringComparer.Ordinal)
+            .Select(name => new KeepChoice(name) { IsChosen = chosen.Contains(name, StringComparer.Ordinal) }).ToArray();
+        KeepServerList.ItemsSource = _keepChoices;
+        KeepFiles.IsChecked = chosen.Contains(FilesServer, StringComparer.Ordinal);
+        _settingNoAsk = true;
+        try
+        {
+            KeepOn.IsChecked = current is not null && RunWithoutAsking;
+        }
+        finally
+        {
+            _settingNoAsk = false;
         }
     }
 
@@ -180,7 +210,20 @@ internal sealed partial class SharingSettingsWindow : Window
         UpdateAiServersHint();
     }
 
-    private void NoAskUnchecked(object sender, RoutedEventArgs args) => UpdateAiServersHint();
+    private void NoAskUnchecked(object sender, RoutedEventArgs args)
+    {
+        KeepOn.IsChecked = false;
+        UpdateAiServersHint();
+    }
+
+    private void KeepOnChanged(object sender, RoutedEventArgs args)
+    {
+        if (!_loading && !_settingNoAsk && MessageBox.Show(this, HomeViewModel.UnattendedWarning,
+            "Keep running without asking?", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+        {
+            KeepOn.IsChecked = false;
+        }
+    }
 
     private void UpdateAiServersHint()
     {
@@ -200,5 +243,12 @@ internal sealed partial class SharingSettingsWindow : Window
         {
             AiServers.IsChecked = false;
         }
+    }
+
+    private sealed class KeepChoice(string name)
+    {
+        public string Name { get; } = name;
+
+        public bool IsChosen { get; set; }
     }
 }

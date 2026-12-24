@@ -262,7 +262,7 @@ internal sealed class HostApplication : IDisposable
     private Task SetAiCanAddServersAsync(bool enabled) => ChangeSharingSettingsAsync((settings, _) =>
         settings.AiCanAddServers == enabled ? null : new SharingSelection(settings with { AiCanAddServers = enabled }));
 
-    private sealed record SharingSelection(HostSettings Settings, bool? RunWithoutAsking = null);
+    private sealed record SharingSelection(HostSettings Settings, bool? RunWithoutAsking = null, IReadOnlyList<string>? KeepServers = null);
 
     private SharingSelection? SelectSharingSettings(HostSettings settings, HostSession current)
     {
@@ -270,6 +270,9 @@ internal sealed class HostApplication : IDisposable
         {
             RunWithoutAsking = current.Snapshot.RunWithoutAsking,
         };
+        var snapshot = current.Snapshot;
+        window.SetKeepChoices(snapshot.Shared.Where(item => item.Kind is not ("files" or "terminal")).Select(item => item.Name)
+            .Concat(snapshot.Discovered.Where(item => item.Shared).Select(item => item.Name)).ToArray(), snapshot.Unattended);
         if (current.Window is { } owner)
         {
             window.Owner = owner;
@@ -281,7 +284,22 @@ internal sealed class HostApplication : IDisposable
             return null;
         }
 
-        return new SharingSelection(window.Selection!, window.RunWithoutAsking);
+        return new SharingSelection(window.Selection!, window.RunWithoutAsking, window.KeepServers);
+    }
+
+    private void ApplyRunWithoutAsking(HostSession session, SharingSelection selection)
+    {
+        if (selection.KeepServers is { } servers)
+        {
+            if (!session.KeepRunningWithoutAsking(servers))
+            {
+                ShowError("Running without asking could not be kept on. Remote help will ask you before each command.");
+            }
+        }
+        else if (selection.RunWithoutAsking is { } on)
+        {
+            session.SetRunWithoutAsking(on);
+        }
     }
 
     private async Task ChangeSharingSettingsAsync(Func<HostSettings, HostSession, SharingSelection?> select)
@@ -303,11 +321,7 @@ internal sealed class HostApplication : IDisposable
             if (settings.SharedFolders.SequenceEqual(selected.SharedFolders) && settings.FilesWritable == selected.FilesWritable
                 && settings.TerminalEnabled == selected.TerminalEnabled && settings.AiCanAddServers == selected.AiCanAddServers)
             {
-                if (selection.RunWithoutAsking is { } on)
-                {
-                    current.SetRunWithoutAsking(on);
-                }
-
+                ApplyRunWithoutAsking(current, selection);
                 return;
             }
 
@@ -321,14 +335,20 @@ internal sealed class HostApplication : IDisposable
                 return;
             }
 
+            if (selection is { RunWithoutAsking: not null, KeepServers: null })
+            {
+                // Before the restart: the new session must not start with a mode the owner just turned off.
+                current.SetRunWithoutAsking(false);
+            }
+
             _openRequested = true;
             await StopSessionAsync();
             if (!_exiting)
             {
                 await StartSessionAsync(selected);
-                if (!_exiting && selection.RunWithoutAsking is { } on)
+                if (!_exiting && _session is { } restarted)
                 {
-                    _session?.SetRunWithoutAsking(on);
+                    ApplyRunWithoutAsking(restarted, selection);
                 }
             }
         }

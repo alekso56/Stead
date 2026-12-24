@@ -52,7 +52,10 @@ internal sealed class HostSession : IAsyncDisposable
         _setAiCanAddServers = setAiCanAddServers;
         _configureMainWindow = configureMainWindow;
         _cancelUpdateCheck = cancelUpdateCheck;
-        _engine = new HostEngine(settings, new DesktopPrompts(dispatcher, settings, TimeProvider.System, applyTheme, cancelUpdateCheck), TimeProvider.System);
+        _engine = new HostEngine(settings, new DesktopPrompts(dispatcher, settings, TimeProvider.System, applyTheme, cancelUpdateCheck), TimeProvider.System)
+        {
+            ImagePreparer = new WpfImagePreparer(),
+        };
         _engine.Output += log.Write;
         _engine.Error += log.Write;
         ApprovalRules = new ApprovalRulesViewModel(_engine);
@@ -157,6 +160,8 @@ internal sealed class HostSession : IAsyncDisposable
     internal Task PauseAsync() => _engine.PauseAsync();
 
     internal bool SetRunWithoutAsking(bool on) => _engine.SetRunWithoutAsking(on);
+
+    internal bool KeepRunningWithoutAsking(IReadOnlyList<string> servers) => _engine.KeepRunningWithoutAsking(servers);
 
     internal void ShowTrayPauseNotice()
     {
@@ -374,7 +379,9 @@ internal sealed class HostSession : IAsyncDisposable
 
     private Task<bool> ConfirmSharingAsync(string warning)
     {
-        var answer = AskOwner("Share this server?", warning + "\n\nShare it with connected devices?");
+        var answer = warning == HomeViewModel.UnattendedWarning
+            ? AskOwner("Run without asking?", warning)
+            : AskOwner("Share this server?", warning + "\n\nShare it with connected devices?");
         return Task.FromResult(answer);
     }
 

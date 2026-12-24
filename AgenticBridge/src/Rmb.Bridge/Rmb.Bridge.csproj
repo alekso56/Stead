@@ -8,4 +8,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Rmb.RelayClient\Rmb.RelayClient.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Rmb.Images\Rmb.Images.csproj" />
+  </ItemGroup>
 </Project>

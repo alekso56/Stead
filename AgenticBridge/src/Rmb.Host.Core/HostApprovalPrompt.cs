@@ -15,7 +15,7 @@ internal interface IConsoleApprovalPrompt : IHostPrompts
 }
 
 internal sealed class HostApprovalPrompt(IHostPrompts prompts, Action<int> pendingChanged, IGrantScopes scopes,
-    ApprovalRuleStore rules, string defaultTerminalDirectory, Func<bool> runWithoutAsking) : IHostedApprovalPrompt
+    ApprovalRuleStore rules, string defaultTerminalDirectory, Func<bool> runWithoutAsking, UnattendedStore unattended) : IHostedApprovalPrompt
 {
     private readonly AsyncLocal<(CancellationToken Cancellation, SessionApprovals? Approvals)> _call = new();
     private readonly ConcurrentDictionary<ApprovalRequest, ApprovalRequest> _consoleRequests = new(ReferenceEqualityComparer.Instance);
@@ -25,6 +25,8 @@ internal sealed class HostApprovalPrompt(IHostPrompts prompts, Action<int> pendi
     public ApprovalRuleStore RuleStore => rules;
 
     public bool RunWithoutAsking => runWithoutAsking();
+
+    public bool RunsUnattended(string deviceId, string server) => unattended.Covers(deviceId, server);
 
     public async ValueTask<CallToolResult> RunCallAsync(
         McpRequestHandler<CallToolRequestParams, CallToolResult> handler,

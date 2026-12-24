@@ -1,7 +1,9 @@
+using System.Buffers.Text;
 using System.Globalization;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
+using Rmb.Images;
 
 namespace Rmb.Host.Control;
 
@@ -14,6 +16,7 @@ public sealed record ActivityEntry(
 public sealed class ActivityLog : IDisposable
 {
     private const int MaxStoredArguments = 500;
+    private const string NotAnImage = "not an image";
     private const string CsvHeader = "time,deviceId,deviceName,server,tool,arguments,decision,decidedBy,result,durationMs";
     private static readonly JsonSerializerOptions LogJsonOptions = new()
     {
@@ -106,6 +109,47 @@ public sealed class ActivityLog : IDisposable
                 : JsonSerializer.SerializeToElement("***"),
         };
         return SerializeArguments(safe);
+    }
+
+    /// <summary>
+    /// The arguments the owner sees and Activity records: an image being sent is described, never included (M3n-C1 §5.7).
+    /// </summary>
+    internal static IDictionary<string, JsonElement>? ShownArguments(string server, string tool,
+        IDictionary<string, JsonElement>? arguments)
+    {
+        if (server != "files" || tool != "send_image" || arguments is null)
+        {
+            return arguments;
+        }
+
+        // Only these are kept, so data sent under any other name is left out too.
+        var shown = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+        if (arguments.TryGetValue("path", out var path) && path.ValueKind == JsonValueKind.String)
+        {
+            shown["path"] = path;
+        }
+
+        shown["image"] = JsonSerializer.SerializeToElement(
+            arguments.TryGetValue("data", out var data) ? DescribeImage(data) : NotAnImage);
+        if (arguments.TryGetValue("replace", out var replace) && replace.ValueKind == JsonValueKind.True)
+        {
+            shown["replace"] = replace;
+        }
+
+        return shown;
+    }
+
+    // Reads only the start of the data: enough for the signature, however large the image is.
+    private static string DescribeImage(JsonElement data)
+    {
+        const int signatureCharacters = 32;
+        if (data.ValueKind != JsonValueKind.String || data.GetString() is not { } text || !Base64.IsValid(text, out var length))
+        {
+            return NotAnImage;
+        }
+
+        var start = string.Concat(text.Where(character => !char.IsWhiteSpace(character)).Take(signatureCharacters));
+        return ImageFile.Detect(Convert.FromBase64String(start)) is { } kind ? ImageFile.Describe(kind, length) : NotAnImage;
     }
 
     public void Record(ActivityEntry entry)

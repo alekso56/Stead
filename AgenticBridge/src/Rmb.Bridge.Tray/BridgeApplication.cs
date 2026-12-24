@@ -186,7 +186,8 @@ internal sealed class BridgeApplication : IDisposable
                     session.SetChat(on);
                     RefreshRows(session);
                 });
-                var window = new BridgeWindow(new PcsViewModel(_rows), addPc, new AppsViewModel(connector), advanced, chat)
+                var images = new ImageFolderViewModel(session.ImageFolder, session.SetImageFolder);
+                var window = new BridgeWindow(new PcsViewModel(_rows), addPc, new AppsViewModel(connector), advanced, chat, images)
                 {
                     RenameRequested = async (row, alias, token) =>
                     {

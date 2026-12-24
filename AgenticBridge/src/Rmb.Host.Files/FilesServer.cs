@@ -11,10 +11,11 @@ namespace Rmb.Host.Files;
 public static class FilesServer
 {
     /// <summary>Offers write tools when <paramref name="allowWrite"/> is true.</summary>
-    public static McpServerOptions CreateServerOptions(SharedFolders folders, bool allowWrite = false)
+    public static McpServerOptions CreateServerOptions(SharedFolders folders, bool allowWrite = false, ImageTools? images = null)
     {
         ArgumentNullException.ThrowIfNull(folders);
-        var tools = new FileTools(folders);
+        var paths = new SharedPathAccess(folders);
+        var tools = new FileTools(folders, paths);
         McpServerPrimitiveCollection<McpServerTool> toolCollection =
         [
             CreateTool(tools.ListFolder, "list_folder", "List a folder by absolute path. Use an empty path to list shared roots."),
@@ -29,6 +30,11 @@ public static class FilesServer
             toolCollection.Add(CreateTool(tools.Move, "move", "Move or rename a file or folder using absolute paths. The destination must be new.", readOnly: false));
         }
 
+        if (images is not null)
+        {
+            new ImageFileTools(paths, images).AddTo(toolCollection, allowWrite);
+        }
+
         return new McpServerOptions
         {
             ServerInfo = new Implementation { Name = "files", Version = "1.0" },
@@ -36,7 +42,7 @@ public static class FilesServer
         };
     }
 
-    private static McpServerTool CreateTool(Delegate method, string name, string description, bool readOnly = true) =>
+    internal static McpServerTool CreateTool(Delegate method, string name, string description, bool readOnly = true) =>
         McpServerTool.Create(method, new McpServerToolCreateOptions
         {
             Name = name,
@@ -44,11 +50,54 @@ public static class FilesServer
             ReadOnly = readOnly,
         });
 
-    private sealed class FileTools(SharedFolders folders)
+    /// <summary>Runs a tool and turns the expected file failures into error results.</summary>
+    internal static async ValueTask<CallToolResult> RunAsync(Func<ValueTask<CallToolResult>> operation, string ioErrorMessage)
+    {
+        try
+        {
+            return await operation();
+        }
+        catch (SharedPathAccess.PathRefusedException ex)
+        {
+            return TextResult(ex.Message, isError: true);
+        }
+        catch (DecoderFallbackException)
+        {
+            return TextResult("The file does not contain valid UTF-8 text.", isError: true);
+        }
+        catch (EncoderFallbackException)
+        {
+            return TextResult("The content cannot be encoded as UTF-8 text.", isError: true);
+        }
+        catch (ArgumentException)
+        {
+            return TextResult("Use a valid absolute file or folder path.", isError: true);
+        }
+        catch (FileNotFoundException)
+        {
+            return TextResult("The file or folder does not exist.", isError: true);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return TextResult("Windows denied access to the file or folder.", isError: true);
+        }
+        catch (IOException)
+        {
+            return TextResult(ioErrorMessage, isError: true);
+        }
+    }
+
+    internal static CallToolResult TextResult(string text, bool isError = false) => new()
+    {
+        IsError = isError,
+        Content = [new TextContentBlock { Text = text }],
+    };
+
+    private sealed class FileTools(SharedFolders folders, SharedPathAccess paths)
     {
         private const int MaxFileBytes = 10 * 1024 * 1024;
         private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: true, throwOnInvalidBytes: true);
-        private readonly SharedPathAccess _paths = new(folders);
+        private readonly SharedPathAccess _paths = paths;
 
         public ValueTask<CallToolResult> ListFolder(string path, CancellationToken cancellationToken) => ExecuteAsync(() =>
         {
@@ -241,47 +290,8 @@ public static class FilesServer
             }
         }
 
-        private static async ValueTask<CallToolResult> ExecuteAsync(
-            Func<ValueTask<string>> operation, string ioErrorMessage = "Windows could not read the file or folder.")
-        {
-            try
-            {
-                return TextResult(await operation());
-            }
-            catch (SharedPathAccess.PathRefusedException ex)
-            {
-                return TextResult(ex.Message, isError: true);
-            }
-            catch (DecoderFallbackException)
-            {
-                return TextResult("The file does not contain valid UTF-8 text.", isError: true);
-            }
-            catch (EncoderFallbackException)
-            {
-                return TextResult("The content cannot be encoded as UTF-8 text.", isError: true);
-            }
-            catch (ArgumentException)
-            {
-                return TextResult("Use a valid absolute file or folder path.", isError: true);
-            }
-            catch (FileNotFoundException)
-            {
-                return TextResult("The file or folder does not exist.", isError: true);
-            }
-            catch (UnauthorizedAccessException)
-            {
-                return TextResult("Windows denied access to the file or folder.", isError: true);
-            }
-            catch (IOException)
-            {
-                return TextResult(ioErrorMessage, isError: true);
-            }
-        }
-
-        private static CallToolResult TextResult(string text, bool isError = false) => new()
-        {
-            IsError = isError,
-            Content = [new TextContentBlock { Text = text }],
-        };
+        private static ValueTask<CallToolResult> ExecuteAsync(
+            Func<ValueTask<string>> operation, string ioErrorMessage = "Windows could not read the file or folder.") =>
+            RunAsync(async () => TextResult(await operation()), ioErrorMessage);
     }
 }

@@ -6,4 +6,7 @@
     <PackageReference Include="ModelContextProtocol" />
     <PackageReference Include="Microsoft.Data.Sqlite" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Rmb.Images\Rmb.Images.csproj" />
+  </ItemGroup>
 </Project>

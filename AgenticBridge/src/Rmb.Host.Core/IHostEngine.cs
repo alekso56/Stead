@@ -28,8 +28,14 @@ public sealed record HostSnapshot(
     /// <summary>Terminal is shared and the owner lets the AI add servers (M3f-C1 §3.4).</summary>
     public bool AiCanAddServers { get; init; }
 
-    /// <summary>"Run commands without asking" is on (M3g-C1 §2.1).</summary>
+    /// <summary>"Run commands without asking" is on, for this connection or until the owner turns it off (M3g-C1 §2.1).</summary>
     public bool RunWithoutAsking { get; init; }
+
+    /// <summary>"Keep it on until I turn it off": what it covers; null while it is off (M3n-C1 §2.4).</summary>
+    public UnattendedMode? Unattended { get; init; }
+
+    /// <summary>Shared servers that the settings file sets to always allow (M3n-C1 §2.4).</summary>
+    public IReadOnlyList<string> AlwaysAllowed { get; init; } = [];
 
     /// <summary>Connected devices whose session has chat (M3j-C1 §6.1).</summary>
     public IReadOnlyList<string> ChatDevices { get; init; } = [];
@@ -98,8 +104,15 @@ public interface IHostEngine
     /// <summary>An added server's values for the owner's Edit window; null if there is no added server of that name.</summary>
     ServerDraft? GetServerDraft(string name) => throw new NotSupportedException();
 
-    /// <summary>Turns "Run commands without asking" on or off (M3g-C1 §2); returns the state afterwards.</summary>
+    /// <summary>Turns "Run commands without asking" on for this connection, or off altogether; returns the state afterwards.</summary>
     bool SetRunWithoutAsking(bool on) => throw new NotSupportedException();
+
+    /// <summary>Keeps it on until the owner turns it off, for the devices paired now and the named servers (M3n-C1 §2.3).
+    /// False when Terminal isn't shared or the state can't be saved.</summary>
+    bool KeepRunningWithoutAsking(IReadOnlyList<string> servers) => throw new NotSupportedException();
+
+    /// <summary>Covers a device that was paired later (M3n-C1 §2.3).</summary>
+    void IncludeUnattended(string deviceId) => throw new NotSupportedException();
 
     /// <summary>A device's stored chat, oldest first, with current states (M3j-C1 §6.1).</summary>
     IReadOnlyList<Rmb.Tunnel.ChatEntry> ReadChat(string deviceId) => throw new NotSupportedException();

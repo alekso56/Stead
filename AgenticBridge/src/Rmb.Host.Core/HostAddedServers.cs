@@ -140,6 +140,11 @@ public sealed partial class HostEngine
 
                 return DescribeCatalog(snapshot, catalog);
             });
+            if (tool != "add_server")
+            {
+                KeepOnlySharedUnattended(catalog);
+            }
+
             var savedName = draft?.Name ?? name;
             var verb = tool switch { "add_server" => "ADDED", "change_server" => "CHANGED", _ => "REMOVED" };
             if (tool == "add_server")

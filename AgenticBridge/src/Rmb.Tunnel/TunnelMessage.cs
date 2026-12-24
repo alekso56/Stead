@@ -26,6 +26,19 @@ public abstract record TunnelMessage
     /// <summary>A new or changed chat entry, RemoteHelp to Bridge (contract M3j-C1 §1.2).</summary>
     public sealed record Chat(ChatEntry Entry) : TunnelMessage;
 
+    /// <summary>A piece of an MCP message over 1 MiB; TunnelPeer joins them (contract M3n-C1 §8).</summary>
+    internal sealed record Part(int StreamId, int Index, bool Last, byte[] Data) : TunnelMessage;
+
+    /// <summary>The peer has taken one part, so another can be sent (contract M3n-C1 §8).</summary>
+    internal sealed record PartReceived : TunnelMessage;
+
+    /// <summary>Reads a JSON-RPC object that arrived in parts.</summary>
+    internal static Mcp ParseMcp(int streamId, ReadOnlyMemory<byte> message)
+    {
+        using var document = JsonDocument.Parse(message);
+        return new Mcp(streamId, RequireObject(document.RootElement));
+    }
+
     public static TunnelMessage Parse(ReadOnlyMemory<byte> payload)
     {
         using var document = JsonDocument.Parse(payload);
@@ -40,6 +53,9 @@ public abstract record TunnelMessage
             "open" => new Open(ReadStreamId(root), ReadName(root, "server")),
             "mcp" => new Mcp(ReadStreamId(root), ReadRpcObject(root)),
             "close" => new Close(ReadStreamId(root)),
+            "part" => new Part(ReadStreamId(root), root.GetProperty("index").GetInt32(), root.GetProperty("last").GetBoolean(),
+                root.GetProperty("data").GetBytesFromBase64()),
+            "part-received" => new PartReceived(),
             "chat" => new Chat(ChatWireEntry.Parse(root.GetProperty("entry"))),
             _ => throw new JsonException("Unrecognized tunnel message type."),
         };
@@ -84,11 +100,9 @@ public abstract record TunnelMessage
     private static int ReadStreamId(JsonElement root) =>
         root.GetProperty("stream").GetInt32();
 
-    private static JsonElement ReadRpcObject(JsonElement root)
-    {
-        var message = root.GetProperty("message");
-        return message.ValueKind == JsonValueKind.Object
-            ? message.Clone() : throw new JsonException("Expected a JSON-RPC object in the tunnel message.");
-    }
+    private static JsonElement ReadRpcObject(JsonElement root) => RequireObject(root.GetProperty("message"));
+
+    private static JsonElement RequireObject(JsonElement message) => message.ValueKind == JsonValueKind.Object
+        ? message.Clone() : throw new JsonException("Expected a JSON-RPC object in the tunnel message.");
 }
 

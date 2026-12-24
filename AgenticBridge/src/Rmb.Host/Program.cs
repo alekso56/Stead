@@ -144,7 +144,18 @@ static async Task ReadCommandsAsync(HostEngine engine, ConsoleHostPrompts prompt
                     engine.SetRunWithoutAsking(false);
                     break;
                 case "no-ask":
-                    Console.WriteLine(engine.Current.RunWithoutAsking ? "NO ASK STATE on" : "NO ASK STATE off");
+                    Console.WriteLine($"NO ASK STATE {(engine.Current.Unattended is not null ? "keep" : engine.Current.RunWithoutAsking ? "on" : "off")}");
+                    break;
+                case "no-ask keep":
+                case var keep when keep.StartsWith("no-ask keep ", StringComparison.Ordinal):
+                    if (!engine.KeepRunningWithoutAsking(command.Split(' ', StringSplitOptions.RemoveEmptyEntries)[2..]))
+                    {
+                        Console.WriteLine("NO ASK PROBLEM Share Terminal first.");
+                    }
+
+                    break;
+                case var include when include.StartsWith("no-ask include ", StringComparison.Ordinal):
+                    engine.IncludeUnattended(include["no-ask include ".Length..].Trim());
                     break;
                 case "disconnect":
                     await engine.PauseAsync();

@@ -38,7 +38,7 @@ internal static class BridgeHttpEndpoint
             options.SessionMode = HttpServerSessionMode.Stateful;
             options.ConfigureSessionOptions = (_, sessionOptions, _) =>
             {
-                sessionOptions.ServerInstructions = bridge.OfferChatInstructions ? BridgeInstructions.Chat : null;
+                sessionOptions.ServerInstructions = BridgeInstructions.For(bridge.OfferChatInstructions, bridge.Images is not null);
                 return Task.CompletedTask;
             };
         });

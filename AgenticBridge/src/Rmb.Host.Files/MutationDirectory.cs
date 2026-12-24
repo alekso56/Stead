@@ -10,6 +10,7 @@ namespace Rmb.Host.Files;
 internal sealed class MutationDirectory : IDisposable
 {
     private const uint FileOpen = 1;
+    private const uint FileCreate = 2;
     private const uint FileOpenIf = 3;
     private const uint FileDirectoryFile = 0x00000001;
     private const uint FileNonDirectoryFile = 0x00000040;
@@ -57,6 +58,22 @@ internal sealed class MutationDirectory : IDisposable
 
     internal SafeFileHandle OpenFileForWrite(string name) =>
         OpenRelative(name, GenericWrite | (uint)Access.Metadata, FileShare.Read, FileOpenIf, FileNonDirectoryFile);
+
+    /// <summary>Creates a file in one step and refuses a name that is already taken.</summary>
+    internal SafeFileHandle CreateNewFile(string name)
+    {
+        try
+        {
+            return OpenRelative(name, GenericWrite | (uint)Access.Metadata, FileShare.Read, FileCreate, FileNonDirectoryFile);
+        }
+        catch (IOException exception) when (exception.InnerException is Win32Exception
+        {
+            NativeErrorCode: ErrorFileExists or ErrorAlreadyExists,
+        })
+        {
+            throw new SharedPathAccess.PathRefusedException("The file already exists. Set replace to true to replace it.");
+        }
+    }
 
     internal SafeFileHandle OpenForMove(string name) =>
         OpenRelative(name, Delete | (uint)Access.Metadata, FileShare.ReadWrite, FileOpen, options: 0);

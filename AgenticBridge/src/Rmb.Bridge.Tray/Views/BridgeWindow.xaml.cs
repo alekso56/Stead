@@ -1,10 +1,13 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Globalization;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Markup;
+using Microsoft.Win32;
 using Rmb.Bridge.Presentation;
 using Rmb.Install;
 using Rmb.Ui.Theme;
@@ -25,6 +28,17 @@ public sealed partial class BridgeWindow : Window
 
     /// <summary>A PC row's Chat button was clicked; the argument is that PC's alias (contract M3j-C1 §7.4).</summary>
     public event Action<string>? ChatRequested;
+
+    /// <summary>With the "Images from your PCs" card (contract M3n-C1 §6.6).</summary>
+    public BridgeWindow(PcsViewModel pcs, AddPcViewModel addPc, AppsViewModel apps, AdvancedViewModel advanced, ChatSettingViewModel chat,
+        ImageFolderViewModel images)
+        : this(pcs, addPc, apps, advanced, chat)
+    {
+        ImagesHeading.Text = ImageFolderViewModel.Heading;
+        ImagesHelp.Text = ImageFolderViewModel.Help;
+        ImagesCard.DataContext = images;
+        ImagesCard.Visibility = Visibility.Visible;
+    }
 
     /// <summary>With the "Chat with PC owners" tick box (contract M3j-C1 §7.4).</summary>
     public BridgeWindow(PcsViewModel pcs, AddPcViewModel addPc, AppsViewModel apps, AdvancedViewModel advanced, ChatSettingViewModel chat)
@@ -366,6 +380,54 @@ public sealed partial class BridgeWindow : Window
         {
             box.SetCurrentValue(CheckBox.IsCheckedProperty, setting.IsOn);
             ShowMessage(ChatSettingMessage, $"Could not change the chat setting. {exception.Message}", error: true);
+        }
+    }
+
+    private void ChangeImageFolder(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: ImageFolderViewModel images })
+        {
+            return;
+        }
+
+        var dialog = new OpenFolderDialog
+        {
+            Title = "Choose the folder for images",
+            InitialDirectory = Directory.Exists(images.Folder) ? images.Folder : string.Empty,
+        };
+        if (dialog.ShowDialog(this) != true)
+        {
+            return;
+        }
+
+        try
+        {
+            images.Change(dialog.FolderName);
+        }
+        catch (Exception exception) when (BridgeApplication.IsActionError(exception))
+        {
+            images.Report($"Could not change the folder. {exception.Message}");
+        }
+    }
+
+    private void OpenImageFolder(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: ImageFolderViewModel images })
+        {
+            return;
+        }
+
+        try
+        {
+            Directory.CreateDirectory(images.Folder);
+            // The trailing separator makes Windows open a folder, never a program of the same name.
+            var folder = Path.TrimEndingDirectorySeparator(images.Folder) + Path.DirectorySeparatorChar;
+            using var explorer = Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true });
+            images.Report(string.Empty);
+        }
+        catch (Exception exception) when (BridgeApplication.IsActionError(exception) || exception is Win32Exception)
+        {
+            images.Report($"Could not open the folder. {exception.Message}");
         }
     }
 

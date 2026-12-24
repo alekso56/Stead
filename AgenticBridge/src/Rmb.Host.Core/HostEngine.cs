@@ -43,6 +43,9 @@ public sealed partial class HostEngine(HostSettings settings, IHostPrompts promp
     private ConfiguredServerSupervisor? _configuredServers;
     private Task? _retention;
 
+    /// <summary>Shrinks large images for the AI to look at; null when this Host can't (M3n-C1 §5.3).</summary>
+    public IImagePreparer? ImagePreparer { get; init; }
+
     public HostSnapshot Current => Volatile.Read(ref _current);
 
     /// <summary>Delivers snapshots in order on a background thread.</summary>
@@ -89,31 +92,8 @@ public sealed partial class HostEngine(HostSettings settings, IHostPrompts promp
 
     public Task PauseAsync()
     {
-        SetRunWithoutAsking(false, "paused");
+        SetSessionNoAsk(false, "paused");
         return GetStarted(_sharing).PauseAsync();
-    }
-
-    public bool SetRunWithoutAsking(bool on) => SetRunWithoutAsking(on, "owner");
-
-    private bool SetRunWithoutAsking(bool on, string reason)
-    {
-        lock (_snapshotGate)
-        {
-            if ((on && !settings.TerminalEnabled) || _current.RunWithoutAsking == on)
-            {
-                return _current.RunWithoutAsking;
-            }
-
-            UpdateSnapshot(snapshot => snapshot with
-            {
-                RunWithoutAsking = on,
-                Shared = Array.AsReadOnly(snapshot.Shared.Select(item => item.Kind == "terminal"
-                    ? item with { Description = on ? "On · runs commands without asking" : "On" }
-                    : item).ToArray()),
-            });
-            Write(on ? "NO ASK ON" : $"NO ASK OFF {reason}");
-            return on;
-        }
     }
 
     public void Resume() => GetStarted(_sharing).Resume();
@@ -304,6 +284,7 @@ public sealed partial class HostEngine(HostSettings settings, IHostPrompts promp
             {
                 throw new InvalidDataException($"Invalid catalog including '{Path.Combine(settings.DataDirectory, "added-servers.json")}'.", exception);
             }
+            var unattended = OpenUnattended();
             _identity = DeviceIdentity.LoadOrCreate(settings.DataDirectory);
             _certificate = _identity.CreateCertificate();
             _activity = new ActivityLog(Path.Combine(settings.DataDirectory, "activity.db"), clock,
@@ -312,15 +293,20 @@ public sealed partial class HostEngine(HostSettings settings, IHostPrompts promp
             _activity.DeleteExpired();
             _pairing = new HostPairing(settings, _identity.PublicKey, prompts, clock,
                 open => UpdateSnapshot(snapshot => snapshot with { PairingRequestOpen = open }),
-                paired => UpdateSnapshot(snapshot => WithChatWaits(snapshot with
+                paired =>
                 {
-                    PairedDevices = paired,
-                    ChatDevices = Array.AsReadOnly(_chats.Keys.Where(id => paired.Any(device => device.DeviceId == id)).ToArray()),
-                })), Write, Report);
+                    UpdateSnapshot(snapshot => WithChatWaits(snapshot with
+                    {
+                        PairedDevices = paired,
+                        ChatDevices = Array.AsReadOnly(_chats.Keys.Where(id => paired.Any(device => device.DeviceId == id)).ToArray()),
+                    }));
+                    KeepOnlyPairedUnattended(paired);
+                }, Write, Report);
+            KeepOnlyPairedUnattended(_pairing.PairedDevices);
             _configuredServers = new ConfiguredServerSupervisor(Write);
             var approvalPrompt = new HostApprovalPrompt(prompts,
                 delta => UpdateSnapshot(snapshot => snapshot with { PendingApprovals = snapshot.PendingApprovals + delta }),
-                new TerminalGrantScopes(), rules, settings.DefaultTerminalDirectory(), () => Current.RunWithoutAsking);
+                new TerminalGrantScopes(), rules, settings.DefaultTerminalDirectory(), () => _sessionNoAsk, unattended);
             _sharing = new HostSharing(settings, catalog, _certificate, _pairing, approvalPrompt, _activity, clock, _configuredServers,
                 paused => UpdateSnapshot(snapshot => snapshot with { SharingPaused = paused }), SessionChanged,
                 AvailabilityChanged, Write, Report, this);
@@ -341,6 +327,7 @@ public sealed partial class HostEngine(HostSettings settings, IHostPrompts promp
                     PairedDevices = _pairing.PairedDevices,
                 }, catalog);
             });
+            WriteUnattended();
             _retention = DeleteExpiredDailyAsync(_activity, _stopping.Token);
             _relay = RelayLink.Start(settings.RelayUrl, _identity, settings.DeviceName, OnRelayEventAsync, Report);
         }
@@ -443,6 +430,11 @@ public sealed partial class HostEngine(HostSettings settings, IHostPrompts promp
 
                 return DescribeCatalog(snapshot, catalog);
             });
+            if (!share)
+            {
+                KeepOnlySharedUnattended(catalog);
+            }
+
             return ReplaceCatalogWhenReady();
         }
     }
@@ -462,19 +454,17 @@ public sealed partial class HostEngine(HostSettings settings, IHostPrompts promp
     private HostSnapshot DescribeCatalog(HostSnapshot snapshot, HostCatalog catalog)
     {
         var activeDiscovery = _discoveryStatus.Select(status => status.ActiveServer).OfType<ConfiguredServer>();
-        var shared = catalog.Describe(_unavailable, activeDiscovery);
-        if (snapshot.RunWithoutAsking)
-        {
-            shared = shared.Select(item => item.Kind == "terminal"
-                ? item with { Description = "On · runs commands without asking" } : item).ToArray();
-        }
-
+        var shared = WithNoAskState(catalog.Describe(_unavailable, activeDiscovery));
         var discovered = _discoveryStatus.Select(status =>
             status.ActiveServer is { } active && _unavailable.TryGetValue(active, out var unavailable)
                 ? status.Item with { NotShareableReason = status.Item.NotShareableReason ?? unavailable }
                 : status.Item).ToArray();
+        var alwaysAllowed = catalog.Names.Where(name => catalog.GetPolicy(name) == ServerPolicy.AlwaysAllow).ToArray();
         return snapshot with
         {
+            RunWithoutAsking = _sessionNoAsk || Unattended is not null,
+            Unattended = Unattended,
+            AlwaysAllowed = snapshot.AlwaysAllowed.SequenceEqual(alwaysAllowed) ? snapshot.AlwaysAllowed : Array.AsReadOnly(alwaysAllowed),
             AiCanAddServers = settings.TerminalEnabled && settings.AiCanAddServers,
             ChatNameTaken = catalog.Names.Contains(ChatServer.Name, StringComparer.Ordinal),
             Shared = snapshot.Shared.SequenceEqual(shared) ? snapshot.Shared : shared,
@@ -493,7 +483,7 @@ public sealed partial class HostEngine(HostSettings settings, IHostPrompts promp
         {
             if (!opened && reason != "catalog")
             {
-                SetRunWithoutAsking(false, "session_closed");
+                SetSessionNoAsk(false, "session_closed");
             }
 
             UpdateSnapshot(snapshot => UpdateSessions(snapshot, device, opened));
@@ -694,6 +684,12 @@ public sealed partial class HostEngine(HostSettings settings, IHostPrompts promp
                 {
                     rules.Changed -= RefreshRules;
                     _approvalRules = null;
+                }
+
+                if (_unattended is { } unattended)
+                {
+                    unattended.Changed -= RefreshUnattended;
+                    _unattended = null;
                 }
 
                 _certificate?.Dispose();

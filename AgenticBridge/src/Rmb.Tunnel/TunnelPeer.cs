@@ -5,7 +5,7 @@ using Rmb.Tunnel.Security;
 
 namespace Rmb.Tunnel;
 
-public sealed class TunnelPeer(SecureConnection connection)
+public sealed partial class TunnelPeer(SecureConnection connection)
 {
     // These JSON objects travel as data, outside an HTML document.
     internal static readonly JsonSerializerOptions WireJson = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
@@ -17,10 +17,13 @@ public sealed class TunnelPeer(SecureConnection connection)
     public Task SendHelloAsync(string deviceName, CancellationToken cancellationToken) =>
         SendAsync(new { type = "hello", protocol = TunnelMessage.ProtocolVersion, deviceName }, cancellationToken);
 
-    public Task SendHelloAsync(string deviceName, IReadOnlyList<string> features, CancellationToken cancellationToken) =>
-        features.Count == 0
+    public Task SendHelloAsync(string deviceName, IReadOnlyList<string> features, CancellationToken cancellationToken)
+    {
+        _takesParts = features.Contains(TunnelFeatures.LargeMessages, StringComparer.Ordinal);
+        return features.Count == 0
             ? SendHelloAsync(deviceName, cancellationToken)
             : SendAsync(new { type = "hello", protocol = TunnelMessage.ProtocolVersion, deviceName, features }, cancellationToken);
+    }
 
     public Task SendApprovalsAsync(int pending, CancellationToken cancellationToken)
     {
@@ -31,21 +34,32 @@ public sealed class TunnelPeer(SecureConnection connection)
 
     public async Task<TunnelMessage?> ReceiveAsync(CancellationToken cancellationToken)
     {
-        var payload = await connection.ReceiveAsync(cancellationToken);
-        if (payload is null)
+        while (await connection.ReceiveAsync(cancellationToken) is { } payload)
         {
-            return null;
+            TunnelMessage? message;
+            bool confirm;
+            try
+            {
+                (message, confirm) = TakePart(TunnelMessage.Parse(payload));
+            }
+            catch (Exception exception) when (exception is JsonException or InvalidOperationException
+                or KeyNotFoundException or FormatException)
+            {
+                throw new IOException("Invalid secure tunnel message.", exception);
+            }
+
+            if (confirm)
+            {
+                await SendAsync(new { type = "part-received" }, cancellationToken);
+            }
+
+            if (message is not null)
+            {
+                return message;
+            }
         }
 
-        try
-        {
-            return TunnelMessage.Parse(payload.Value);
-        }
-        catch (Exception exception) when (exception is JsonException or InvalidOperationException
-            or KeyNotFoundException or FormatException)
-        {
-            throw new IOException("Invalid secure tunnel message.", exception);
-        }
+        return null;
     }
 
     /// <summary>Sends a chat entry (contract M3j-C1 §1.2); refuses an entry Parse would reject.</summary>
@@ -142,6 +156,11 @@ public sealed class TunnelPeer(SecureConnection connection)
         var payload = JsonSerializer.SerializeToUtf8Bytes(new { type = "mcp", stream = streamId, message }, WireJson);
         if (payload.Length > RelaySession.MaxPayloadBytes)
         {
+            if (await TrySendPartsAsync(streamId, message, cancellationToken))
+            {
+                return;
+            }
+
             if (!message.TryGetProperty("id", out var id)
                 || (!message.TryGetProperty("result", out _) && !message.TryGetProperty("error", out _)))
             {
@@ -199,6 +218,7 @@ public sealed class TunnelPeer(SecureConnection connection)
             _streams.Clear();
         }
 
+        _offline.Cancel();
         foreach (var stream in streams)
         {
             stream.Dispose();

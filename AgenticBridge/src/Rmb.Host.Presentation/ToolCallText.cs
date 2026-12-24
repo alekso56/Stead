@@ -11,6 +11,7 @@ internal static class ToolCallText
     {
         ("terminal", "run_command") => Action(server, tool),
         ("files", "write_file" or "create_folder" or "move") => "change a file",
+        ("files", "send_image") => Action(server, tool),
         ("servers", "add_server" or "change_server" or "remove_server") => Action(server, tool),
         _ => $"use {tool}",
     };
@@ -28,6 +29,11 @@ internal static class ToolCallText
         if (server == "servers")
         {
             return ServerDetails(arguments);
+        }
+
+        if ((server, tool) == ("files", "send_image"))
+        {
+            return SentImageDetails(arguments);
         }
 
         var argumentName = (server, tool) switch
@@ -83,6 +89,9 @@ internal static class ToolCallText
         ("files", "file_info") => "look at a file",
         ("files", "create_folder") => "create a folder",
         ("files", "move") => "move or rename",
+        ("files", "view_image") => "look at an image",
+        ("files", "get_image") => "copy an image",
+        ("files", "send_image") => "send an image",
         _ => tool,
     };
 
@@ -90,6 +99,27 @@ internal static class ToolCallText
         root.ValueKind == JsonValueKind.Object && root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
             ? value.GetString()
             : null;
+
+    private static string SentImageDetails(string arguments)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(arguments);
+            var root = document.RootElement;
+            if (ReadString(root, "path") is not { } path || ReadString(root, "image") is not { } image)
+            {
+                return arguments;
+            }
+
+            var replaces = root.TryGetProperty("replace", out var replace) && replace.ValueKind == JsonValueKind.True;
+            return string.Join("\r\n", replaces ? [path, image, "Replaces the file if it exists."] : new[] { path, image });
+        }
+        catch (JsonException)
+        {
+            // Recorded arguments can be truncated, leaving only a partial JSON object.
+            return arguments;
+        }
+    }
 
     private static string ServerDetails(string arguments)
     {

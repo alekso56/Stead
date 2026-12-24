@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Rmb.Bridge.Routing;
 using Rmb.Tunnel;
@@ -10,7 +11,7 @@ internal sealed class BridgeSession(
     : IAsyncDisposable
 {
     private readonly SemaphoreSlim _endpointChanges = new(1);
-    private readonly Lock _chatChanges = new();
+    private readonly Lock _settingsChanges = new();
     private WebApplication? _http;
     private bool _disposed;
 
@@ -19,6 +20,8 @@ internal sealed class BridgeSession(
     internal BridgePairing Pairing => pairing;
 
     internal bool ChatWithOwners => bridge.OfferChatInstructions;
+
+    internal string ImageFolder => bridge.Images?.Folder ?? BridgeImageSettings.Read(directory);
 
     internal BridgeChatLog ChatLog => targets.ChatLog;
 
@@ -30,7 +33,7 @@ internal sealed class BridgeSession(
 
     internal void SetChat(bool on)
     {
-        lock (_chatChanges)
+        lock (_settingsChanges)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             if (ChatWithOwners != on)
@@ -38,6 +41,35 @@ internal sealed class BridgeSession(
                 BridgeChatSettings.Write(directory, on);
                 targets.SetChat(bridge, on);
             }
+        }
+    }
+
+    /// <summary>Saves another transfer folder and uses it from the next copy; returns why it can't be used, or null.</summary>
+    internal string? SetImageFolder(string folder)
+    {
+        lock (_settingsChanges)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (BridgeImageSettings.Check(folder) is { } problem)
+            {
+                return problem;
+            }
+
+            try
+            {
+                BridgeImageSettings.Write(directory, folder);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+            {
+                return $"Could not save the folder. {exception.Message}";
+            }
+
+            if (bridge.Images is { } images)
+            {
+                images.Folder = folder;
+            }
+
+            return null;
         }
     }
 
@@ -123,7 +155,7 @@ internal sealed class BridgeSession(
         await _endpointChanges.WaitAsync().ConfigureAwait(false);
         try
         {
-            lock (_chatChanges)
+            lock (_settingsChanges)
             {
                 _disposed = true;
             }

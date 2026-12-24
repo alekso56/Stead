@@ -8,25 +8,13 @@ public static class BridgeChatSettings
 {
     private const string PropertyName = "chatWithOwners";
 
-    public static bool Read(string dataDirectory) => ReadIfPresent<BridgeSettings>(dataDirectory)?.ChatWithOwners ?? true;
+    public static bool Read(string dataDirectory) => BridgeSettings.ReadIfPresent<BridgeSettings>(dataDirectory)?.ChatWithOwners ?? true;
 
     public static void Write(string dataDirectory, bool on)
     {
         Directory.CreateDirectory(dataDirectory);
-        var settings = ReadIfPresent<JsonObject>(dataDirectory) ?? new JsonObject();
+        var settings = BridgeSettings.ReadIfPresent<JsonObject>(dataDirectory) ?? new JsonObject();
         settings[PropertyName] = on;
         DeviceStorage.Write(BridgeSettings.PathIn(dataDirectory), settings);
-    }
-
-    private static T? ReadIfPresent<T>(string dataDirectory) where T : class
-    {
-        try
-        {
-            return DeviceStorage.Read<T>(BridgeSettings.PathIn(dataDirectory));
-        }
-        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
-        {
-            return null;
-        }
     }
 }

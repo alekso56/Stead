@@ -64,6 +64,21 @@
     <Style x:Key="OutlinedButton" TargetType="Button" BasedOn="{StaticResource MaterialButton}">
         <Setter Property="BorderBrush" Value="{DynamicResource Outline}" />
     </Style>
+    <!-- The answers in the approval window: each has its own color, amber for the one that reaches furthest. -->
+    <Style x:Key="AllowForNowButton" TargetType="Button" BasedOn="{StaticResource MaterialButton}">
+        <Setter Property="Background" Value="{DynamicResource SuccessContainer}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Success}" />
+        <Setter Property="Foreground" Value="{DynamicResource Success}" />
+    </Style>
+    <Style x:Key="AllowAlwaysButton" TargetType="Button" BasedOn="{StaticResource MaterialButton}">
+        <Setter Property="Background" Value="{DynamicResource WarningContainer}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Warning}" />
+        <Setter Property="Foreground" Value="{DynamicResource Warning}" />
+    </Style>
+    <Style x:Key="DenyButton" TargetType="Button" BasedOn="{StaticResource MaterialButton}">
+        <Setter Property="BorderBrush" Value="{DynamicResource Error}" />
+        <Setter Property="Foreground" Value="{DynamicResource Error}" />
+    </Style>
     <Style x:Key="TextButton" TargetType="Button" BasedOn="{StaticResource MaterialButton}">
         <Setter Property="Foreground" Value="{DynamicResource Primary}" />
     </Style>

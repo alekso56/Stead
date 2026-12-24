@@ -94,6 +94,17 @@
                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,16,0">
                                 <TextBlock Text="{Binding Title}" Style="{DynamicResource Heading}" FontSize="20" />
                                 <TextBlock Text="{Binding Subtitle}" Style="{DynamicResource SupportingText}" Margin="0,4,0,0" />
+                                <TextBlock Text="{Binding ResumeNote}" Foreground="{DynamicResource Warning}" FontSize="13" TextWrapping="Wrap" Margin="0,4,0,0">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding ResumeNote}" Value="">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
                             </StackPanel>
                             <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                                 <Button Content="{Binding PauseOrResumeLabel}" Command="{Binding PauseOrResume}"
@@ -127,6 +138,18 @@
                                                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                                     <TextBlock x:Name="ItemName" Text="{Binding Name}" FontSize="15" FontWeight="Medium" TextWrapping="Wrap" />
                                                     <TextBlock Text="{Binding StateText}" Style="{DynamicResource SupportingText}" FontSize="13" />
+                                                    <ItemsControl x:Name="AskingDevices" Visibility="Collapsed" Focusable="False"
+                                                                  ItemsSource="{Binding DataContext.AskingDevices, RelativeSource={RelativeSource AncestorType=ItemsControl}}">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <StackPanel Margin="0,8,0,0">
+                                                                    <TextBlock Text="{Binding Text}" Foreground="{DynamicResource OnSurface}" FontSize="13" TextWrapping="Wrap" />
+                                                                    <Button Content="{Binding IncludeText}" Command="{Binding Include}" Style="{DynamicResource TextButton}"
+                                                                            MinHeight="36" Padding="8,0" Margin="-8,0,0,0" HorizontalAlignment="Left" />
+                                                                </StackPanel>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
                                                     <StackPanel x:Name="AiServers" Visibility="Collapsed" Margin="0,8,0,0">
                                                         <views:ShareCheckBox Content="Let the AI add servers" Style="{DynamicResource CheckBox}"
                                                             IsChecked="{Binding DataContext.AiCanAddServers, RelativeSource={RelativeSource AncestorType=ItemsControl}, Mode=OneWay}"
@@ -160,6 +183,7 @@
                                                 <Setter TargetName="TerminalActions" Property="Visibility" Value="Visible" />
                                                 <Setter TargetName="TerminalActions" Property="ContentTemplate" Value="{StaticResource TerminalActionsTemplate}" />
                                                 <Setter TargetName="AiServers" Property="Visibility" Value="Visible" />
+                                                <Setter TargetName="AskingDevices" Property="Visibility" Value="Visible" />
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding Kind}" Value="added">
                                                 <Setter TargetName="EditServerButton" Property="Content" Value="Edit" />

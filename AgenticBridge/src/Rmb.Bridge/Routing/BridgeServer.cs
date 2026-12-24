@@ -2,6 +2,7 @@ using ModelContextProtocol;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
+using Rmb.Bridge.Images;
 using Rmb.Bridge.Naming;
 
 namespace Rmb.Bridge.Routing;
@@ -138,10 +139,13 @@ public sealed class BridgeServer : IAsyncDisposable
     /// <summary>Called each time an AI app asks for the tool list, before the list is gathered (contract M3m-C1 §2, DEV-020).</summary>
     public Action? ToolsListed { get; set; }
 
+    /// <summary>Copies images between the PCs; null: the image tools are passed through (contract M3n-C1 §6.2).</summary>
+    public ImageTransfer? Images { get; set; }
+
     public McpServerOptions CreateServerOptions() => new()
     {
         ServerInfo = new Implementation { Name = "remote-mcp-bridge", Version = "1.0.0" },
-        ServerInstructions = OfferChatInstructions ? BridgeInstructions.Chat : null,
+        ServerInstructions = BridgeInstructions.For(OfferChatInstructions, Images is not null),
         Capabilities = new ServerCapabilities
         {
             Tools = new ToolsCapability { ListChanged = true },
@@ -231,8 +235,11 @@ public sealed class BridgeServer : IAsyncDisposable
                 InputResponses = parameters.InputResponses,
                 RequestState = parameters.RequestState,
             };
-            return await ForwardRequestAsync(server, address.TargetAlias, request.Server, forwarded,
-                token => server.Client.CallToolAsync(forwarded, token), cancellationToken).ConfigureAwait(false);
+            Task<CallToolResult> ForwardAsync() => ForwardRequestAsync(server, address.TargetAlias, request.Server, forwarded,
+                token => server.Client.CallToolAsync(forwarded, token), cancellationToken);
+            return Images is { } images && ImageCopyTools.Handles(address.ServerName, address.ToolName)
+                ? await ImageCopyTools.CallAsync(images, address.TargetAlias, forwarded, ForwardAsync, cancellationToken).ConfigureAwait(false)
+                : await ForwardAsync().ConfigureAwait(false);
         }
         catch (TargetUnavailableException exception)
         {
@@ -448,7 +455,10 @@ public sealed class BridgeServer : IAsyncDisposable
     private Task<List<Tool>> DiscoverToolsAsync(string? name, CancellationToken cancellationToken, bool waitForCatalogs) =>
         DiscoverAsync(name, capabilities => capabilities.Tools is not null,
             (client, token) => client.ListToolsAsync(cancellationToken: token),
-            (alias, server, tool) => ExposeTool(alias, server, tool.ProtocolTool), cancellationToken, waitForCatalogs);
+            (alias, server, tool) => ExposeTool(alias, server,
+                Images is { } images && ImageCopyTools.Handles(server, tool.Name)
+                    ? ImageCopyTools.Adapt(tool.ProtocolTool, images)
+                    : tool.ProtocolTool), cancellationToken, waitForCatalogs);
 
     private Task<List<Prompt>> DiscoverPromptsAsync(string? name, CancellationToken cancellationToken) =>
         DiscoverAsync(name, capabilities => capabilities.Prompts is not null,

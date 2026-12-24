@@ -286,6 +286,33 @@
                                        Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" />
                         </StackPanel>
                     </Border>
+                    <Border x:Name="ImagesCard" Style="{DynamicResource Card}" Padding="20,16,20,20" Margin="0,16,0,0"
+                            DataContext="{x:Null}" Visibility="Collapsed">
+                        <StackPanel>
+                            <TextBlock x:Name="ImagesHeading" Style="{DynamicResource Heading}" FontSize="16" />
+                            <TextBlock x:Name="ImagesHelp" Style="{DynamicResource SupportingText}" Margin="0,8,0,12" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding Folder}" TextWrapping="Wrap" />
+                            <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                <Button Content="Change folder" Click="ChangeImageFolder" Style="{DynamicResource TonalButton}"
+                                        MinHeight="36" FontSize="13" Padding="16,0" Margin="0,0,8,0" />
+                                <Button Content="Open folder" Click="OpenImageFolder" Style="{DynamicResource TextButton}"
+                                        MinHeight="36" FontSize="13" Padding="12,0" />
+                            </StackPanel>
+                            <TextBlock Text="{Binding Message}" Foreground="{DynamicResource Error}" TextWrapping="Wrap"
+                                       AutomationProperties.LiveSetting="Polite">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Margin" Value="0,8,0,0" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Message}" Value="">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
             </ScrollViewer>
         </Grid>

@@ -2,6 +2,7 @@ using System.IO.Pipes;
 using System.Text.Json;
 using ModelContextProtocol;
 using ModelContextProtocol.Server;
+using Rmb.Bridge.Images;
 using Rmb.Bridge.Naming;
 using Rmb.Bridge.Routing;
 using Rmb.RelayClient;
@@ -31,6 +32,7 @@ public static class BridgeService
             targets.WaitForInitialCatalogAsync, targets.WaitForTargetAsync)
         {
             OfferChatInstructions = settings.ChatWithOwners,
+            Images = new ImageTransfer(BridgeImageSettings.Read(directory)),
         };
         bridge.ToolsListed = targets.ToolsListed;
 

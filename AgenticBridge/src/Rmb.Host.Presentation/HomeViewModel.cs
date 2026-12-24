@@ -12,6 +12,7 @@ public sealed class HomeViewModel : INotifyPropertyChanged
     private readonly ViewModelCommand _letSomeoneConnect;
     private Dictionary<(string Kind, string Id, string? AmbiguousName), ShareRowViewModel> _rowsByKey = [];
     private IReadOnlyList<ShareRowViewModel> _rows = [];
+    private IReadOnlyList<AskingDeviceViewModel> _askingDevices = [];
     private HostSnapshot? _snapshot;
     private string _subtitle = string.Empty;
     private Func<bool, Task>? _setTerminalRequested;
@@ -99,7 +100,20 @@ public sealed class HomeViewModel : INotifyPropertyChanged
     public static string RunWithoutAskingWarning =>
         "The AI can run any command as you, and add, change or remove its servers, without asking you. This turns off by itself when the AI disconnects.";
 
+    /// <summary>To confirm before keeping it on (M3n-C1 §3.2).</summary>
+    public static string UnattendedWarning =>
+        "Anyone using a paired AI PC can run any command on this PC, at any time, without asking. This stays on after a disconnect and a restart. Use it only on a PC you could set up again from scratch.";
+
+    public static string UnattendedHint => "Stays on after a disconnect and a restart, for the AI PCs paired now.";
+
     public bool RunWithoutAsking => _snapshot?.RunWithoutAsking == true;
+
+    /// <summary>Paired devices that still ask while the mode is kept on (K2).</summary>
+    public IReadOnlyList<AskingDeviceViewModel> AskingDevices => _askingDevices;
+
+    /// <summary>Said next to Resume: resuming starts it again (K3).</summary>
+    public string ResumeNote => _snapshot is { SharingPaused: true, Unattended: not null }
+        ? "When you resume, commands run without asking again." : string.Empty;
 
     public ICommand StopRunWithoutAsking => _stopRunWithoutAsking;
 
@@ -156,6 +170,7 @@ public sealed class HomeViewModel : INotifyPropertyChanged
         var couldStartPairing = CanStartPairing;
         var ranWithoutAsking = RunWithoutAsking;
         var chatNameWasTaken = ChatNameTaken;
+        var previousResumeNote = ResumeNote;
 
         _snapshot = snapshot;
         _subtitle = snapshot.Sessions.Count switch
@@ -166,6 +181,7 @@ public sealed class HomeViewModel : INotifyPropertyChanged
         };
 
         UpdateRows(snapshot);
+        UpdateAskingDevices(snapshot);
         UpdateAiToggle();
         if (RunWithoutAsking != ranWithoutAsking)
         {
@@ -174,6 +190,7 @@ public sealed class HomeViewModel : INotifyPropertyChanged
         }
         NotifyIfChanged(Title != previousTitle, nameof(Title));
         NotifyIfChanged(Subtitle != previousSubtitle, nameof(Subtitle));
+        NotifyIfChanged(ResumeNote != previousResumeNote, nameof(ResumeNote));
         NotifyIfChanged(PauseOrResumeLabel != previousLabel, nameof(PauseOrResumeLabel));
         NotifyIfChanged(ChatNameTaken != chatNameWasTaken, nameof(ChatNameTaken));
         if (CanStartPairing != couldStartPairing)
@@ -204,6 +221,7 @@ public sealed class HomeViewModel : INotifyPropertyChanged
                 row.Edit ??= new ViewModelCommand(() => EditServerRequested?.Invoke(row.Name));
             }
 
+            state += NoAskText(snapshot, item.Name);
             row.Update(item.Name, state, string.Empty,
                 canToggle: isTerminal && CanToggleTerminal, isShared: !isTerminal || IsTerminalOn(item));
             if (item.Kind == "configured" && item.NotAvailableReason is { } reason)
@@ -229,6 +247,11 @@ public sealed class HomeViewModel : INotifyPropertyChanged
             var sources = item.Sources.Count == 0 ? string.Empty : $"From {string.Join(", ", item.Sources)}";
             var reason = item.NotShareableReason ?? (item.Shared ? unavailable.GetValueOrDefault(item.Name) : null);
             var state = StateText(item.Shared ? "shared" : "not shared", reason);
+            if (item.Shared)
+            {
+                state += NoAskText(snapshot, item.Name);
+            }
+
             row.Update(item.Name, state, sources, !ambiguous && (item.Shared || item.NotShareableReason is null), item.Shared);
             rowsByKey.Add(key, row);
             rows.Add(row);
@@ -247,6 +270,31 @@ public sealed class HomeViewModel : INotifyPropertyChanged
         {
             _rows = rows.AsReadOnly();
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Rows)));
+        }
+    }
+
+    private static string NoAskText(HostSnapshot snapshot, string name) =>
+        snapshot.Unattended?.Servers.Contains(name, StringComparer.Ordinal) == true
+            ? name == "files" ? " · changes run without asking" : " · runs without asking"
+            : snapshot.AlwaysAllowed.Contains(name, StringComparer.Ordinal) ? " · runs without asking (set in the settings file)" : string.Empty;
+
+    private void UpdateAskingDevices(HostSnapshot snapshot)
+    {
+        var asking = snapshot.Unattended is { } mode
+            ? snapshot.PairedDevices.Where(device => !mode.Devices.Contains(device.DeviceId, StringComparer.Ordinal)).ToArray() : [];
+        if (!_askingDevices.Select(item => item.DeviceId).SequenceEqual(asking.Select(device => device.DeviceId)))
+        {
+            _askingDevices = Array.AsReadOnly(asking.Select(device => new AskingDeviceViewModel(device.DeviceId, device.Name,
+                new ViewModelCommand(() => IncludeDeviceAsync(device.DeviceId)))).ToArray());
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(AskingDevices)));
+        }
+    }
+
+    private async Task IncludeDeviceAsync(string deviceId)
+    {
+        if (await ConfirmSharingAsync(UnattendedWarning))
+        {
+            _engine.IncludeUnattended(deviceId);
         }
     }
 

@@ -68,9 +68,9 @@ internal sealed partial class HostCatalog
     public ServerPolicy GetPolicy(string name) => name == Servers ? ServerPolicy.AllowReadOnly
         : _policies.GetValueOrDefault(name, ServerPolicy.AllowReadOnly);
 
-    public McpServerOptions CreateServerOptions(string name) => name switch
+    public McpServerOptions CreateServerOptions(string name, ImageTools images) => name switch
     {
-        Files => FilesServer.CreateServerOptions(_folders, _settings.FilesWritable),
+        Files => FilesServer.CreateServerOptions(_folders, _settings.FilesWritable, images),
         Terminal when _settings.TerminalEnabled => TerminalServer.CreateServerOptions(_terminalOptions),
         _ => throw new ArgumentException($"Server '{name}' is not shared.", nameof(name)),
     };

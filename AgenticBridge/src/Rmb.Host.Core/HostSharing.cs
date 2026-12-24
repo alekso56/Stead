@@ -8,6 +8,7 @@ using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using Rmb.Host.Control;
 using Rmb.Host.Core;
+using Rmb.Host.Files;
 using Rmb.Host.Servers;
 using Rmb.RelayClient;
 using Rmb.Tunnel;
@@ -320,6 +321,7 @@ internal sealed class HostSharing(
                 throw new IOException("The secure session did not start with a hello message.");
             }
 
+            attempt.Copies = hello.Features.Contains(TunnelFeatures.Images, StringComparer.Ordinal);
             var offerChat = ChatNegotiation.HostOffersChat(hello.Features, attempt.Catalog.Names);
             if (offerChat)
             {
@@ -330,7 +332,8 @@ internal sealed class HostSharing(
                 }
             }
 
-            await tunnel.SendHelloAsync(settings.DeviceName, offerChat ? [TunnelFeatures.Chat] : [], CancellationToken.None);
+            await tunnel.SendHelloAsync(settings.DeviceName,
+                offerChat ? [TunnelFeatures.LargeMessages, TunnelFeatures.Chat] : [TunnelFeatures.LargeMessages], CancellationToken.None);
             var names = attempt.Chat is null ? attempt.Catalog.Names : [.. attempt.Catalog.Names, ChatServer.Name];
             await tunnel.SendCatalogAsync(names, CancellationToken.None);
             catalogSent.SetResult();
@@ -525,7 +528,7 @@ internal sealed class HostSharing(
         await using var clientInput = responses.Reader.AsStream();
         await using var innerOutput = responses.Writer.AsStream();
         await using var innerServer = McpServer.Create(new StreamServerTransport(innerInput, innerOutput),
-            attempt.Catalog.CreateServerOptions(stream.Server));
+            attempt.Catalog.CreateServerOptions(stream.Server, new ImageTools(engine.ImagePreparer, attempt.Copies)));
         using var innerStop = CancellationTokenSource.CreateLinkedTokenSource(stream.Disconnected);
         var innerRun = innerServer.RunAsync(innerStop.Token);
         try
@@ -623,6 +626,8 @@ internal sealed class HostSharing(
         public RelayTlsStream Transport { get; } = transport;
         public Caller Caller { get; } = caller;
         public ApprovalGate Approvals { get; } = approvals;
+        /// <summary>The Bridge can copy images to and from its user's PC.</summary>
+        public bool Copies { get; set; }
         public SessionApprovals? ApprovalUpdates { get; set; }
         public HostCatalog Catalog { get; } = catalog;
         public CancellationToken CallsStopped => _callStop.Token;
