@@ -1,9 +1,93 @@
 <UserControl x:Class="Rmb.Host.App.Views.ChatPageView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:p="clr-namespace:Rmb.Host.Presentation;assembly=Rmb.Host.Presentation">
+             xmlns:p="clr-namespace:Rmb.Host.Presentation;assembly=Rmb.Host.Presentation"
+             xmlns:theme="clr-namespace:Rmb.Ui.Theme;assembly=Rmb.Ui.Theme"
+             xmlns:views="clr-namespace:Rmb.Host.App.Views">
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="ShowWhenTrue" />
+        <Style x:Key="FoldedLine" TargetType="ToggleButton">
+            <Setter Property="HorizontalAlignment" Value="Left" />
+            <Setter Property="Foreground" Value="{DynamicResource OnSurfaceVariant}" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FocusVisualStyle" Value="{DynamicResource FocusOutline}" />
+            <Setter Property="IsChecked" Value="{Binding IsExpanded, Mode=TwoWay}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Grid Background="{DynamicResource TransparentBrush}">
+                            <Border x:Name="StateLayer" Background="{TemplateBinding Foreground}" Opacity="0"
+                                    CornerRadius="{DynamicResource CornerSmall}" />
+                            <DockPanel Margin="8,4,12,4">
+                                <Path x:Name="Arrow" DockPanel.Dock="Left" Width="8" Height="8" Margin="0,0,8,0" VerticalAlignment="Center"
+                                      Data="M 2,0 L 6,4 L 2,8" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.5"
+                                      RenderTransformOrigin="0.5,0.5" />
+                                <ContentPresenter />
+                            </DockPanel>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Arrow" Property="RenderTransform">
+                                    <Setter.Value>
+                                        <RotateTransform Angle="90" />
+                                    </Setter.Value>
+                                </Setter>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="StateLayer" Property="Opacity" Value="0.08" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="StateLayer" Property="Opacity" Value="0.16" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <DataTemplate x:Key="CallDetails" DataType="{x:Type p:ToolCallViewModel}">
+            <Border Background="{DynamicResource SurfaceContainerLow}" CornerRadius="{DynamicResource CornerSmall}"
+                    Padding="12,8" Margin="24,0,48,8">
+                <StackPanel>
+                    <TextBlock x:Name="Folder" Text="{Binding Folder, StringFormat='In {0}'}" Style="{DynamicResource SupportingText}"
+                               FontSize="13" TextWrapping="Wrap" Margin="0,0,0,4" />
+                    <TextBox x:Name="Details" Text="{Binding Details, Mode=OneWay}" IsReadOnly="True" IsReadOnlyCaretVisible="True"
+                             BorderThickness="0" MinHeight="0" MaxHeight="240" Padding="0" FontFamily="Consolas" FontSize="13"
+                             Background="{DynamicResource TransparentBrush}" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
+                             AutomationProperties.Name="{Binding Text}" />
+                    <DockPanel Margin="0,4,0,0">
+                        <Button DockPanel.Dock="Right" Content="Open in Activity" Style="{DynamicResource TextButton}" FontSize="13"
+                                MinHeight="28" Padding="12,0" Margin="12,0,-12,0" Click="OpenActivityCall" />
+                        <TextBlock x:Name="Outcome" Text="{Binding OutcomeText}" FontSize="13" TextWrapping="Wrap" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource OnSurfaceVariant}" />
+                    </DockPanel>
+                </StackPanel>
+            </Border>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding Folder}" Value="{x:Null}">
+                    <Setter TargetName="Folder" Property="Visibility" Value="Collapsed" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Details}" Value="">
+                    <Setter TargetName="Details" Property="Visibility" Value="Collapsed" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding HasProblem}" Value="True">
+                    <Setter TargetName="Outcome" Property="Foreground" Value="{DynamicResource Error}" />
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+        <DataTemplate x:Key="FoldedCall" DataType="{x:Type p:ToolCallViewModel}">
+            <StackPanel>
+                <ToggleButton x:Name="CallLine" Style="{StaticResource FoldedLine}" Margin="24,0,48,0" AutomationProperties.Name="{Binding Text}">
+                    <TextBlock Text="{Binding Text}" TextTrimming="CharacterEllipsis" />
+                </ToggleButton>
+                <ContentControl Content="{Binding}" ContentTemplate="{StaticResource CallDetails}" Focusable="False" Margin="24,0,0,0"
+                                Visibility="{Binding IsExpanded, Converter={StaticResource ShowWhenTrue}}" />
+            </StackPanel>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding HasProblem}" Value="True">
+                    <Setter TargetName="CallLine" Property="Foreground" Value="{DynamicResource Error}" />
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
     </UserControl.Resources>
     <Grid>
         <Grid.RowDefinitions>
@@ -42,7 +126,7 @@
             </StackPanel>
         </DockPanel>
         <Grid Grid.Row="1">
-            <ItemsControl x:Name="Timeline" ItemsSource="{Binding Items}" VirtualizingPanel.IsVirtualizing="True"
+            <ItemsControl x:Name="Timeline" ItemsSource="{Binding Rows}" VirtualizingPanel.IsVirtualizing="True"
                           VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
@@ -58,24 +142,55 @@
                         </ScrollViewer>
                     </ControlTemplate>
                 </ItemsControl.Template>
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate>
+                <ItemsControl.Resources>
+                    <DataTemplate DataType="{x:Type p:ToolGroupViewModel}">
+                        <StackPanel Margin="0,0,0,8">
+                            <ToggleButton Style="{StaticResource FoldedLine}" Margin="0,0,48,0" ToolTip="{Binding Title}">
+                                <AutomationProperties.Name>
+                                    <MultiBinding StringFormat="{}{0}, {1} {2}">
+                                        <Binding Path="Title" />
+                                        <Binding Path="TimeText" />
+                                        <Binding Path="ProblemText" />
+                                    </MultiBinding>
+                                </AutomationProperties.Name>
+                                <DockPanel>
+                                    <TextBlock x:Name="Problem" DockPanel.Dock="Right" Text="{Binding ProblemText}" Margin="12,0,0,0"
+                                               Foreground="{DynamicResource Error}" />
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding TimeText}" Margin="12,0,0,0" />
+                                    <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                                </DockPanel>
+                            </ToggleButton>
+                            <StackPanel Visibility="{Binding IsExpanded, Converter={StaticResource ShowWhenTrue}}">
+                                <ItemsControl x:Name="Calls" ItemsSource="{Binding Calls}" ItemTemplate="{StaticResource FoldedCall}" Focusable="False" />
+                                <Button x:Name="More" Content="{Binding MoreText}" Command="{Binding ShowMore}" Style="{DynamicResource TextButton}"
+                                        FontSize="13" MinHeight="28" Padding="12,0" Margin="24,0,0,0" HorizontalAlignment="Left" />
+                            </StackPanel>
+                        </StackPanel>
+                        <DataTemplate.Triggers>
+                            <DataTrigger Binding="{Binding ProblemText}" Value="">
+                                <Setter TargetName="Problem" Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding MoreText}" Value="">
+                                <Setter TargetName="More" Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding IsSingle}" Value="True">
+                                <Setter TargetName="Calls" Property="ItemTemplate" Value="{StaticResource CallDetails}" />
+                            </DataTrigger>
+                        </DataTemplate.Triggers>
+                    </DataTemplate>
+                    <DataTemplate DataType="{x:Type p:ChatItemViewModel}">
                         <Grid Margin="0,0,0,8">
-                            <Button x:Name="ActivityCall" Visibility="Collapsed" Style="{DynamicResource MaterialButton}"
-                                    HorizontalAlignment="Left" HorizontalContentAlignment="Left" MinHeight="0" Padding="12,4"
-                                    FontSize="13" FontWeight="Normal" Foreground="{DynamicResource OnSurfaceVariant}"
-                                    Click="OpenActivityCall" ToolTip="Open this call in Activity" AutomationProperties.Name="{Binding Text}">
-                                <TextBlock Text="{Binding Text}" TextTrimming="CharacterEllipsis" />
-                            </Button>
                             <Border x:Name="EntryCard" Style="{DynamicResource Card}" Padding="12,8"
                                     Background="{DynamicResource SurfaceContainerLow}" BorderThickness="0" Margin="0,0,48,0">
                                 <StackPanel>
                                     <TextBlock Text="{Binding Header}" Style="{DynamicResource SupportingText}"
                                                FontSize="13" TextWrapping="Wrap" Margin="0,0,0,3" />
-                                    <TextBox x:Name="EntryText" Text="{Binding Text, Mode=OneWay}" Style="{DynamicResource TextField}"
+                                    <TextBox x:Name="EntryText" Visibility="Collapsed" Text="{Binding Text, Mode=OneWay}" Style="{DynamicResource TextField}"
                                              IsReadOnly="True" IsReadOnlyCaretVisible="True" BorderThickness="0" MinHeight="0" Padding="0"
                                              Background="{DynamicResource TransparentBrush}" TextWrapping="Wrap"
                                              AutomationProperties.Name="{Binding Header}" />
+                                    <theme:FormattedChatText x:Name="FormattedText" Blocks="{Binding Blocks}" AutomationProperties.Name="{Binding Header}"
+                                                             PictureFactory="{Binding PictureFactory, RelativeSource={RelativeSource AncestorType=views:ChatPageView}}" />
                                     <StackPanel Margin="0,8,0,0" Visibility="{Binding CanAnswer, Converter={StaticResource ShowWhenTrue}}">
                                         <ItemsControl ItemsSource="{Binding Choices}">
                                             <ItemsControl.ItemsPanel>
@@ -139,13 +254,13 @@
                                 <Setter TargetName="EntryCard" Property="Background" Value="{DynamicResource SecondaryContainer}" />
                                 <Setter TargetName="EntryText" Property="Foreground" Value="{DynamicResource OnSecondaryContainer}" />
                             </DataTrigger>
-                            <DataTrigger Binding="{Binding Kind}" Value="{x:Static p:ChatItemKind.ToolCall}">
-                                <Setter TargetName="EntryCard" Property="Visibility" Value="Collapsed" />
-                                <Setter TargetName="ActivityCall" Property="Visibility" Value="Visible" />
+                            <DataTrigger Binding="{Binding Blocks}" Value="{x:Null}">
+                                <Setter TargetName="EntryText" Property="Visibility" Value="Visible" />
+                                <Setter TargetName="FormattedText" Property="Visibility" Value="Collapsed" />
                             </DataTrigger>
                         </DataTemplate.Triggers>
                     </DataTemplate>
-                </ItemsControl.ItemTemplate>
+                </ItemsControl.Resources>
             </ItemsControl>
             <TextBlock Text="{x:Static p:ChatViewModel.EmptyText}" Style="{DynamicResource SupportingText}"
                        TextWrapping="Wrap" Margin="0,12,0,0" VerticalAlignment="Top"

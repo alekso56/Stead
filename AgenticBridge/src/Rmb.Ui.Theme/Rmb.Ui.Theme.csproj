@@ -8,4 +8,7 @@
     <Resource Include="Logo\head.png" />
     <EmbeddedResource Include="Logo\head.png" LogicalName="Rmb.Ui.Theme.Logo.head.png" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Rmb.ChatText\Rmb.ChatText.csproj" />
+  </ItemGroup>
 </Project>

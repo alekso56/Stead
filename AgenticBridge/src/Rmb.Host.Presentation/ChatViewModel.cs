@@ -1,8 +1,11 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
+using System.Text.Json;
+using Rmb.ChatText;
 using Rmb.Host.Control;
 using Rmb.Host.Core;
+using Rmb.Host.Files;
 using Rmb.Tunnel;
 
 namespace Rmb.Host.Presentation;
@@ -26,6 +29,10 @@ public sealed record ChatItemViewModel(ChatItemKind Kind, DateTimeOffset Time, s
     public bool CanAnswer { get; init; }
 
     public ActivityEntry? Activity { get; init; }
+
+    /// <summary>The AI's text with its Markdown read; null when it is shown exactly as written (M3o-C3 §3.5).</summary>
+    public IReadOnlyList<ChatBlock>? Blocks =>
+        Kind is ChatItemKind.AiMessage or ChatItemKind.AiQuestion ? ChatMarkdown.Parse(Text) : null;
 }
 
 public sealed record ChatDeviceViewModel(string DeviceId, string Name, bool Connected, bool ChatOn, int Unread);
@@ -41,6 +48,7 @@ public sealed class ChatViewModel : INotifyPropertyChanged, IDisposable
     private readonly IHostEngine _engine;
     private readonly PresentationContext _context = new();
     private readonly ObservableCollection<ChatItemViewModel> _items = [];
+    private readonly ObservableCollection<object> _rows = [];
     private readonly HashSet<string> _seenAi = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _drafts = new(StringComparer.Ordinal);
     private HostSnapshot _snapshot;
@@ -58,6 +66,7 @@ public sealed class ChatViewModel : INotifyPropertyChanged, IDisposable
         _engine = engine;
         _snapshot = engine.Current;
         Items = new ReadOnlyObservableCollection<ChatItemViewModel>(_items);
+        Rows = new ReadOnlyObservableCollection<object>(_rows);
         engine.Changed += OnSnapshotChanged;
         engine.ChatChanged += OnChatChanged;
         ApplySnapshot(engine.Current);
@@ -102,6 +111,9 @@ public sealed class ChatViewModel : INotifyPropertyChanged, IDisposable
     }
 
     public IReadOnlyList<ChatItemViewModel> Items { get; }
+
+    /// <summary>Messages, and the tool calls between them folded into groups (M3o-C3 §3.1).</summary>
+    public ReadOnlyObservableCollection<object> Rows { get; }
 
     public bool IsEmpty => Items.Count == 0;
 
@@ -178,6 +190,9 @@ public sealed class ChatViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    /// <summary>A picture an AI message names, read only from the shared folders (M3o-C3 §2.2).</summary>
+    public Task<SharedImage> ReadPictureAsync(string path, CancellationToken cancellationToken) => _engine.ReadChatPictureAsync(path, cancellationToken);
+
     public async Task RefreshAsync()
     {
         var selected = SelectedDevice;
@@ -187,10 +202,10 @@ public sealed class ChatViewModel : INotifyPropertyChanged, IDisposable
         }
 
         var version = ++_refreshVersion;
-        var items = await Task.Run(() => BuildItems(selected));
+        var timeline = await Task.Run(() => BuildTimeline(selected));
         if (!_disposed && version == _refreshVersion)
         {
-            ApplyItems(items);
+            ApplyTimeline(timeline);
         }
     }
 
@@ -298,10 +313,11 @@ public sealed class ChatViewModel : INotifyPropertyChanged, IDisposable
     private void RefreshItems()
     {
         _refreshVersion++;
-        ApplyItems(SelectedDevice is { } device ? BuildItems(device) : []);
+        ApplyTimeline(SelectedDevice is { } device ? BuildTimeline(device) : []);
     }
 
-    private IReadOnlyList<ChatItemViewModel> BuildItems(ChatDeviceViewModel device)
+    // Messages, tool calls and the AI's names for its work, in the order they happened.
+    private IReadOnlyList<object> BuildTimeline(ChatDeviceViewModel device)
     {
         var entries = _engine.ReadChat(device.DeviceId);
         if (entries.Count == 0)
@@ -309,9 +325,32 @@ public sealed class ChatViewModel : INotifyPropertyChanged, IDisposable
             return [];
         }
 
-        var tools = _engine.ReadActivity().Where(entry => entry.DeviceId == device.DeviceId
-            && entry.Server != ChatServer.Name && entry.Time >= entries[0].Time).Select(ToolItem);
-        return entries.Select(entry => ChatItem(entry, device)).Concat(tools).OrderBy(item => item.Time).ToArray();
+        var activity = _engine.ReadActivity().Where(entry => entry.DeviceId == device.DeviceId && entry.Time >= entries[0].Time)
+            .Select(entry => (entry.Time, Element: entry.Server == ChatServer.Name ? WorkTitle(entry) : (object?)ToolItem(entry)))
+            .Where(item => item.Element is not null);
+        return entries.Select(entry => (entry.Time, Element: (object?)ChatItem(entry, device))).Concat(activity)
+            .OrderBy(item => item.Time).Select(item => item.Element!).ToArray();
+    }
+
+    private static WorkName? WorkTitle(ActivityEntry entry)
+    {
+        if (entry.Tool != ChatServer.SetWorkTitle || entry.Result != "ok")
+        {
+            return null;
+        }
+
+        try
+        {
+            using var arguments = JsonDocument.Parse(entry.Arguments);
+            return arguments.RootElement.ValueKind == JsonValueKind.Object
+                && arguments.RootElement.TryGetProperty("title", out var title) && title.ValueKind == JsonValueKind.String
+                && ChatMarkdown.WithoutDirectionMarks(title.GetString()!) is { Length: > 0 } name ? new WorkName(name) : null;
+        }
+        catch (JsonException)
+        {
+            // Redaction can cut recorded arguments short.
+            return null;
+        }
     }
 
     private static ChatItemViewModel ChatItem(ChatEntry entry, ChatDeviceViewModel device)
@@ -340,31 +379,74 @@ public sealed class ChatViewModel : INotifyPropertyChanged, IDisposable
         return new ChatItemViewModel(kind, entry.Time, $"You · {time} · {state}", entry.Text);
     }
 
-    private static ChatItemViewModel ToolItem(ActivityEntry entry)
+    private static ChatItemViewModel ToolItem(ActivityEntry entry) =>
+        new(ChatItemKind.ToolCall, entry.Time, string.Empty, ToolCallViewModel.TextOf(entry)) { Activity = entry };
+
+    private void ApplyTimeline(IReadOnlyList<object> timeline)
     {
-        var what = ToolCallText.What(entry.Server, entry.Tool);
-        var details = ToolCallText.Details(entry.Server, entry.Tool, entry.Arguments);
-        return new ChatItemViewModel(ChatItemKind.ToolCall, entry.Time, string.Empty,
-            details.Length == 0 ? what : $"{what} · {details}") { Activity = entry };
+        var rowsChanged = Sync(_rows, BuildRows(timeline), (left, right) => ReferenceEquals(left, right)
+            || (left is ChatItemViewModel item && right is ChatItemViewModel other && SameItem(item, other)));
+        if (Sync(_items, timeline.OfType<ChatItemViewModel>().ToArray(), SameItem) || rowsChanged)
+        {
+            Notify(nameof(Items), nameof(IsEmpty));
+        }
     }
 
-    private void ApplyItems(IReadOnlyList<ChatItemViewModel> items)
+    // A group keeps its object while its first call stays the same, so what the owner opened stays open.
+    private List<object> BuildRows(IReadOnlyList<object> timeline)
+    {
+        var previous = _rows.OfType<ToolGroupViewModel>().DistinctBy(group => group.First).ToDictionary(group => group.First);
+        var rows = new List<object>();
+        var calls = new List<ActivityEntry>();
+        string? name = null;
+        foreach (var element in timeline)
+        {
+            if (element is ChatItemViewModel { Activity: { } call })
+            {
+                calls.Add(call);
+                continue;
+            }
+
+            EndGroup();
+            name = (element as WorkName)?.Name;
+            if (element is ChatItemViewModel)
+            {
+                rows.Add(element);
+            }
+        }
+
+        EndGroup();
+        return rows;
+
+        void EndGroup()
+        {
+            if (calls.Count > 0)
+            {
+                var group = previous.Remove(calls[0], out var existing) ? existing : new ToolGroupViewModel();
+                group.Update(calls.ToArray(), name);
+                rows.Add(group);
+                calls.Clear();
+            }
+        }
+    }
+
+    private static bool Sync<T>(ObservableCollection<T> shown, IReadOnlyList<T> items, Func<T, T, bool> same)
     {
         var first = 0;
-        while (first < Math.Min(_items.Count, items.Count) && SameItem(_items[first], items[first]))
+        while (first < Math.Min(shown.Count, items.Count) && same(shown[first], items[first]))
         {
             first++;
         }
 
-        if (first == _items.Count && first == items.Count)
+        if (first == shown.Count && first == items.Count)
         {
-            return;
+            return false;
         }
 
         // Retain unchanged containers, including an open question's reply box and any text selection.
-        var oldEnd = _items.Count;
+        var oldEnd = shown.Count;
         var newEnd = items.Count;
-        while (oldEnd > first && newEnd > first && SameItem(_items[oldEnd - 1], items[newEnd - 1]))
+        while (oldEnd > first && newEnd > first && same(shown[oldEnd - 1], items[newEnd - 1]))
         {
             oldEnd--;
             newEnd--;
@@ -372,15 +454,15 @@ public sealed class ChatViewModel : INotifyPropertyChanged, IDisposable
 
         for (var i = oldEnd - 1; i >= first; i--)
         {
-            _items.RemoveAt(i);
+            shown.RemoveAt(i);
         }
 
         for (var i = first; i < newEnd; i++)
         {
-            _items.Insert(i, items[i]);
+            shown.Insert(i, items[i]);
         }
 
-        Notify(nameof(Items), nameof(IsEmpty));
+        return true;
     }
 
     private static bool SameItem(ChatItemViewModel left, ChatItemViewModel right) =>
@@ -402,4 +484,6 @@ public sealed class ChatViewModel : INotifyPropertyChanged, IDisposable
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
         }
     }
+
+    private sealed record WorkName(string Name);
 }

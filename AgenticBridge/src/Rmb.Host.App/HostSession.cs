@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Threading;
 using Microsoft.Win32;
+using Rmb.ChatText;
 using Rmb.Host.App.Views;
 using Rmb.Host.Core;
 using Rmb.Host.Presentation;
@@ -253,7 +254,8 @@ internal sealed class HostSession : IAsyncDisposable
             {
                 if (!_stopping && Snapshot.ChatDevices.Contains(device.DeviceId, StringComparer.Ordinal))
                 {
-                    ChatQuestion?.Invoke(device, entry.Text.Length > 100 ? entry.Text[..100] : entry.Text);
+                    var question = ChatMarkdown.ToPlainText(entry.Text);
+                    ChatQuestion?.Invoke(device, question.Length > 100 ? question[..100] : question);
                 }
             }, DispatcherPriority.DataBind);
         }

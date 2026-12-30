@@ -5,6 +5,7 @@
     <Project Path="src/Rmb.Bridge.Presentation/Rmb.Bridge.Presentation.csproj" />
     <Project Path="src/Rmb.Bridge.Shim/Rmb.Bridge.Shim.csproj" />
     <Project Path="src/Rmb.Bridge.Tray/Rmb.Bridge.Tray.csproj" />
+    <Project Path="src/Rmb.ChatText/Rmb.ChatText.csproj" />
     <Project Path="src/Rmb.Host/Rmb.Host.csproj" />
     <Project Path="src/Rmb.Host.App/Rmb.Host.App.csproj" />
     <Project Path="src/Rmb.Host.Control/Rmb.Host.Control.csproj" />

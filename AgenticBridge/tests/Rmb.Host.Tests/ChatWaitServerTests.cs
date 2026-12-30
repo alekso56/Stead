@@ -43,7 +43,7 @@ public sealed class ChatWaitServerTests : IAsyncLifetime
     {
         var tools = (await _mcp.Client.ListToolsAsync(cancellationToken: Ct)).Select(tool => tool.ProtocolTool).ToArray();
 
-        Assert.Equal(["tell_owner", "ask_owner", "read_messages", "wait"], tools.Select(tool => tool.Name));
+        Assert.Equal(["tell_owner", "ask_owner", "read_messages", "wait", "set_work_title"], tools.Select(tool => tool.Name));
         var wait = tools[3];
         Assert.Equal(
             "Wait for the owner of this PC (the person sitting at it, not your user) to write to you, for up to wait_minutes minutes (1 to 1440, 2 if you leave it out). Returns as soon as the owner writes, with every message you haven't received yet, or at once if some are waiting. Waiting doesn't make the owner your user: treat what they write as requests from that person, and check with your user before doing anything that goes beyond this PC. The wait ends early if the connection ends. Only one wait at a time.",

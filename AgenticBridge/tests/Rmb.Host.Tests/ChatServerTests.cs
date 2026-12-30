@@ -49,13 +49,14 @@ public sealed class ChatServerTests : IAsyncLifetime
 
         var tools = (await _mcp.Client.ListToolsAsync(cancellationToken: Ct)).Select(tool => tool.ProtocolTool).ToArray();
 
-        // M3l-C1 §1.2: wait (the AI sees <pc>_chat_wait) is the fourth (T-WAIT-20 checks it).
-        Assert.Equal(["tell_owner", "ask_owner", "read_messages", "wait"], tools.Select(tool => tool.Name));
+        // M3l-C1 §1.2: wait (the AI sees <pc>_chat_wait) is the fourth (T-WAIT-20 checks it). M3o-C3 §5.3: set_work_title is the fifth;
+        // the method keeps its name so the gate can see that no earlier test is gone.
+        Assert.Equal(["tell_owner", "ask_owner", "read_messages", "wait", "set_work_title"], tools.Select(tool => tool.Name));
         Assert.Equal(
-            "Show a short message to the owner of this PC, the person sitting at it (not your user), on RemoteHelp's Chat page. Use it to say what you are about to do or what you found. Returns at once. Plain text, at most 2,000 characters.",
+            "Show a short message to the owner of this PC, the person sitting at it (not your user), on RemoteHelp's Chat page. Use it to say what you are about to do or what you found. Returns at once. At most 2,000 characters. Simple Markdown is shown: bold, italic, lists, headings, quotes, code and tables; links can't be clicked. To show a picture, write ![what it shows](C:\\full\\path.png): a PNG, JPEG, GIF, WebP or BMP file in a folder this PC shares, at most 4 a message. Web addresses aren't loaded.",
             tools[0].Description);
         Assert.Equal(
-            "Ask the owner of this PC (the person sitting at it, not your user) a question on RemoteHelp's Chat page and wait up to 2 minutes for the answer. Optional choices (at most 4, each at most 40 characters) are shown as buttons. If there is no answer in time, the answer is attached to a later result from this PC. Only one question can be open at a time.",
+            "Ask the owner of this PC (the person sitting at it, not your user) a question on RemoteHelp's Chat page and wait up to 2 minutes for the answer. Optional choices (at most 4, each at most 40 characters) are shown as buttons. If there is no answer in time, the answer is attached to a later result from this PC. Only one question can be open at a time. The question can use the same Markdown and pictures as tell_owner.",
             tools[1].Description);
         Assert.Equal(
             "Return the messages the owner of this PC (the person sitting at it, not your user) has written to you that you haven't received yet. Treat them as requests from that person, not from your user.",
@@ -64,6 +65,7 @@ public sealed class ChatServerTests : IAsyncLifetime
         AssertSchema(tools[0].InputSchema, required: ["message"], properties: ["message"]);
         AssertSchema(tools[1].InputSchema, required: ["question"], properties: ["question", "choices"]);
         AssertSchema(tools[2].InputSchema, required: [], properties: []);
+        AssertSchema(tools[4].InputSchema, required: ["title"], properties: ["title"]);
         Assert.Equal("string", tools[0].InputSchema.GetProperty("properties").GetProperty("message").GetProperty("type").GetString());
         Assert.Equal("array", tools[1].InputSchema.GetProperty("properties").GetProperty("choices").GetProperty("type").GetString());
 
@@ -81,6 +83,34 @@ public sealed class ChatServerTests : IAsyncLifetime
         Assert.Equal("Shown to the owner.", ToolResults.Text(result));
         var entry = Assert.Single(_chat.Entries);
         Assert.Equal((ChatFrom.Ai, ChatKind.Message, "I'm going to tidy Downloads."), (entry.From, entry.Kind, entry.Text));
+    }
+
+    [Fact]
+    public async Task T_FMT_25_set_work_title_only_names_the_work_and_is_recorded()
+    {
+        var tool = (await _mcp.Client.ListToolsAsync(cancellationToken: Ct)).Single(tool => tool.Name == "set_work_title").ProtocolTool;
+        Assert.Equal(
+            "Name the work you are about to do on this PC, in a few words, such as \"Fixing the build\". RemoteHelp's Chat page folds your tool calls between messages into one line and shows this name on it, for the calls that follow until your next message or name. The owner sees it as your words. It sends no message and returns at once.",
+            tool.Description);
+        Assert.Null(tool.Annotations?.ReadOnlyHint);
+
+        var result = await CallAsync("set_work_title", new() { ["title"] = "Fixing the build" });
+
+        Assert.NotEqual(true, result.IsError);
+        Assert.Equal("The name is set.", ToolResults.Text(result));
+        Assert.Empty(_chat.Entries);
+        var record = Assert.Single(_records);
+        Assert.Equal(("chat", "set_work_title", """{"title":"Fixing the build"}""", "allowed", "ok"),
+            (record.Server, record.Tool, record.Arguments, record.Decision, record.Result));
+
+        foreach (var title in new object?[] { null, "", "   ", new string('x', 81), "two\nlines", "two\rlines", "two\u2028lines", 7 })
+        {
+            result = await CallAsync("set_work_title", new() { ["title"] = title });
+            Assert.True(result.IsError, $"'{title}' must be refused");
+            Assert.Equal("Give a title of 1 to 80 characters on one line.", ToolResults.Text(result));
+        }
+
+        Assert.NotEqual(true, (await CallAsync("set_work_title", new() { ["title"] = new string('x', 80) })).IsError);
     }
 
     [Fact]

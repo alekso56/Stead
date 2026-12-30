@@ -1,9 +1,14 @@
 using System.Globalization;
+using Rmb.ChatText;
 using Rmb.Tunnel;
 
 namespace Rmb.Bridge.Presentation;
 
-public sealed record PcChatLine(string Header, string Text, string ChoicesText);
+public sealed record PcChatLine(string Header, string Text, string ChoicesText)
+{
+    /// <summary>The AI's text with its Markdown read; null when it is shown exactly as written (M3o-C3 §4.4).</summary>
+    public IReadOnlyList<ChatBlock>? Blocks { get; init; }
+}
 
 /// <summary>One PC's conversation, read-only (contract M3j-C1 §7.4).</summary>
 public sealed class PcChatViewModel
@@ -28,7 +33,7 @@ public sealed class PcChatViewModel
             var question = entry.Kind == ChatKind.Question;
             var speaker = question ? "AI asks" : "AI";
             var choices = question && entry.Choices.Count > 0 ? $"Choices: {string.Join(" · ", entry.Choices)}" : string.Empty;
-            return new PcChatLine($"{speaker} · {time}", entry.Text, choices);
+            return new PcChatLine($"{speaker} · {time}", entry.Text, choices) { Blocks = ChatMarkdown.Parse(entry.Text) };
         }
 
         var owner = entry.Kind == ChatKind.Answer ? "Owner answers" : "Owner";

@@ -161,7 +161,7 @@ public sealed class ActivityViewModel(IHostEngine engine) : INotifyPropertyChang
         _ => true,
     };
 
-    private static ActivityRowViewModel CreateRow(ActivityEntry entry)
+    internal static ActivityRowViewModel CreateRow(ActivityEntry entry)
     {
         var details = ToolCallText.Details(entry.Server, entry.Tool, entry.Arguments);
         return new ActivityRowViewModel(

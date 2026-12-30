@@ -6,4 +6,7 @@
     <ProjectReference Include="..\Rmb.Install\Rmb.Install.csproj" />
     <ProjectReference Include="..\Rmb.Host.Core\Rmb.Host.Core.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Rmb.ChatText\Rmb.ChatText.csproj" />
+  </ItemGroup>
 </Project>

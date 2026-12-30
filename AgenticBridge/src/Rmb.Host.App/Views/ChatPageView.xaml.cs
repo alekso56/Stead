@@ -3,7 +3,9 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
+using Rmb.ChatText;
 using Rmb.Host.Control;
+using Rmb.Host.Files;
 using Rmb.Host.Presentation;
 
 namespace Rmb.Host.App.Views;
@@ -16,9 +18,36 @@ public sealed partial class ChatPageView : UserControl
     private bool _updatingPicker;
     private bool _showNewestOnFirstLayout = true;
 
-    public ChatPageView() => InitializeComponent();
+    private ChatPictures? _pictures;
 
-    internal event Action<ActivityEntry>? ActivityCallRequested;
+    public ChatPageView()
+    {
+        InitializeComponent();
+        StartPictures();
+        IsVisibleChanged += (_, _) =>
+        {
+            if (IsVisible)
+            {
+                StartPictures();
+            }
+            else
+            {
+                StopPictures();
+            }
+        };
+    }
+
+    public static readonly DependencyProperty PictureFactoryProperty = DependencyProperty.Register(
+        nameof(PictureFactory), typeof(Func<ChatPicture, UIElement>), typeof(ChatPageView));
+
+    public event Action<ActivityEntry>? ActivityCallRequested;
+
+    /// <summary>Makes the pictures of the messages; a new one for each visit reads them again (M3o-C3 §4.3).</summary>
+    public Func<ChatPicture, UIElement>? PictureFactory
+    {
+        get => (Func<ChatPicture, UIElement>?)GetValue(PictureFactoryProperty);
+        private set => SetValue(PictureFactoryProperty, value);
+    }
 
     internal void ShowStatus(string text)
     {
@@ -36,6 +65,7 @@ public sealed partial class ChatPageView : UserControl
 
     internal void Unbind()
     {
+        StopPictures();
         _finishShowingNewest?.Abort();
         _finishShowingNewest = null;
         if (_chat is { } chat)
@@ -139,9 +169,38 @@ public sealed partial class ChatPageView : UserControl
 
     private void OpenActivityCall(object sender, RoutedEventArgs args)
     {
-        if (sender is FrameworkElement { DataContext: ChatItemViewModel { Activity: { } activity } })
+        if (sender is FrameworkElement { DataContext: ToolCallViewModel { Activity: var activity } })
         {
             ActivityCallRequested?.Invoke(activity);
+        }
+    }
+
+    private void StartPictures()
+    {
+        if (_pictures is null)
+        {
+            var pictures = _pictures = new ChatPictures((path, cancellationToken) =>
+                _chat?.ReadPictureAsync(path, cancellationToken) ?? Task.FromCanceled<SharedImage>(new CancellationToken(canceled: true)));
+            PictureFactory = picture => new ChatPictureView(picture, pictures.LoadAsync(picture.Path), KeepNewestInView);
+        }
+    }
+
+    // Also frees the memory the pictures took.
+    private void StopPictures()
+    {
+        _pictures?.Stop();
+        _pictures = null;
+        PictureFactory = null;
+    }
+
+    private void KeepNewestInView(Action change)
+    {
+        var conversation = Timeline.Template.FindName("Conversation", Timeline) as ScrollViewer;
+        var newestInView = conversation is not null && IsAtBottom(conversation);
+        change();
+        if (newestInView)
+        {
+            ShowNewest(conversation!);
         }
     }
 

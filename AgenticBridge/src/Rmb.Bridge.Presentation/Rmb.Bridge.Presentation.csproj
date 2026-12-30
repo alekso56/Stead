@@ -8,4 +8,7 @@
     <ProjectReference Include="..\Rmb.Tunnel\Rmb.Tunnel.csproj" />
     <InternalsVisibleTo Include="Rmb.Bridge.Tray" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Rmb.ChatText\Rmb.ChatText.csproj" />
+  </ItemGroup>
 </Project>

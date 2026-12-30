@@ -117,6 +117,9 @@ public interface IHostEngine
     /// <summary>A device's stored chat, oldest first, with current states (M3j-C1 §6.1).</summary>
     IReadOnlyList<Rmb.Tunnel.ChatEntry> ReadChat(string deviceId) => throw new NotSupportedException();
 
+    /// <summary>Reads a picture an AI message names, only from the folders shared now (M3o-C3 §2.2).</summary>
+    Task<Rmb.Host.Files.SharedImage> ReadChatPictureAsync(string path, CancellationToken cancellationToken) => throw new NotSupportedException();
+
     /// <summary>The owner sends a message to a device's AI (M3j-C1 §6.1).</summary>
     ChatSendResult SendChat(string deviceId, string text) => throw new NotSupportedException();
 

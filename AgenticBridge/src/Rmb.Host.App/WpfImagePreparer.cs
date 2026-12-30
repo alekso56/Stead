@@ -23,13 +23,15 @@ public sealed class WpfImagePreparer : IImagePreparer
         {
             return PrepareOpened(image, kind, cancellationToken);
         }
-        catch (Exception exception) when (exception is NotSupportedException or FormatException or ArgumentException
-            or InvalidOperationException or ArithmeticException or IOException or ExternalException)
+        catch (Exception exception) when (IsUnreadableImage(exception))
         {
-            // What Windows' decoders throw for a damaged image or one they have no codec for.
             return null;
         }
     }
+
+    /// <summary>What Windows' decoders throw for a damaged image or one they have no codec for.</summary>
+    internal static bool IsUnreadableImage(Exception exception) => exception is NotSupportedException or FormatException or ArgumentException
+        or InvalidOperationException or ArithmeticException or IOException or ExternalException;
 
     private static PreparedImage? PrepareOpened(ReadOnlyMemory<byte> image, ImageKind kind, CancellationToken cancellationToken)
     {
